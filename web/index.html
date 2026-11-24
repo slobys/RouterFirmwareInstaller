@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light">
+  <title>软路由固件安装器</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <span class="app-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>软路由固件安装器</span>
+      <span id="catalog-date" class="catalog-date"></span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <h1>为设备选固件</h1>
+      <p>按 CPU 架构、设备板型和安装方式匹配官方镜像。</p>
+    </div>
+
+    <fieldset class="source-picker" aria-label="固件来源" disabled id="sources">
+      <label class="source-option">
+        <input type="radio" name="family" value="openwrt" checked>
+        <span><strong>OpenWrt</strong><small id="openwrt-version">正在读取目录</small></span>
+      </label>
+      <label class="source-option">
+        <input type="radio" name="family" value="istore">
+        <span><strong>iStoreOS</strong><small id="istore-version">正在读取目录</small></span>
+      </label>
+      <label class="source-option">
+        <input type="radio" name="family" value="immortalwrt">
+        <span><strong>ImmortalWrt</strong><small id="immortalwrt-version">正在读取目录</small></span>
+      </label>
+    </fieldset>
+
+    <div class="workspace">
+      <section class="panel" aria-labelledby="device-title">
+        <h2 id="device-title">设备信息</h2>
+        <fieldset class="mode-picker" aria-label="安装方式" disabled id="modes">
+          <label><input type="radio" name="mode" value="lookup" checked><span>按型号选镜像</span></label>
+          <label><input type="radio" name="mode" value="probe"><span>识别现有系统</span></label>
+        </fieldset>
+
+        <div id="lookup-panel">
+          <label for="query">设备型号、架构或平台</label>
+          <input id="query" type="search" placeholder="例如 H68K、R4S 1GB、GL-MT3000" autocomplete="off">
+          <div class="chips" aria-label="常用搜索">
+            <button type="button" data-query="x86">x86</button>
+            <button type="button" data-query="R4S">NanoPi R4S</button>
+            <button type="button" data-query="Raspberry Pi">树莓派</button>
+            <button type="button" data-query="AX3000T">AX3000T</button>
+          </div>
+          <p class="helper" id="search-summary" role="status"></p>
+          <div class="actions" id="other-family" hidden></div>
+          <div id="device-list" class="device-list"></div>
+          <nav class="actions" id="device-pages" aria-label="设备目录分页" hidden>
+            <button type="button" id="devices-prev">上一页</button>
+            <span id="devices-page" class="spec"></span>
+            <button type="button" id="devices-next">下一页</button>
+          </nav>
+        </div>
+
+        <div id="probe-panel" hidden>
+          <p class="helper">在目标路由器的 SSH 终端运行只读探测，将输出粘贴到下方。也支持粘贴 <code>ubus call system board</code> 的 JSON。</p>
+          <div class="actions">
+            <button type="button" id="copy-probe" class="secondary">复制探测命令</button>
+            <a href="./probe-router.sh" download>下载脚本</a>
+          </div>
+          <p id="probe-note" class="helper" role="status" hidden></p>
+          <label for="probe-input">探测结果</label>
+          <textarea id="probe-input" rows="7" maxlength="16000" spellcheck="false" placeholder="machine=aarch64&#10;target=rockchip/armv8&#10;board=friendlyarm,nanopi-r4s"></textarea>
+          <button type="button" id="detect" class="primary">识别并匹配</button>
+          <div id="detected-board" class="detected-board" hidden></div>
+        </div>
+      </section>
+
+      <section class="panel results" aria-labelledby="results-title">
+        <div class="section-head">
+          <h2 id="results-title">镜像结果</h2>
+          <a id="source-link" href="https://downloads.openwrt.org/" target="_blank" rel="noreferrer">官方目录 ↗</a>
+        </div>
+        <div id="device-detail" hidden>
+          <h3 id="device-name"></h3>
+          <p id="device-spec" class="spec"></p>
+          <div class="options">
+            <div id="boot-field" hidden>
+              <label for="boot">启动方式</label>
+              <select id="boot"><option value="">请选择</option><option value="uefi">UEFI</option><option value="bios">传统 BIOS</option></select>
+            </div>
+            <div id="filesystem-field">
+              <label for="filesystem">根文件系统</label>
+              <select id="filesystem"><option value="">待确认 / 查看全部候选</option><option value="squashfs">SquashFS</option><option value="ext4">ext4</option></select>
+            </div>
+          </div>
+          <p id="layout-note" class="helper" hidden></p>
+          <div class="review">
+            <label id="review-check"><input id="reviewed" type="checkbox"><span id="review-label"></span></label>
+            <a id="device-guide" href="https://openwrt.org/docs/guide-user/installation/start" target="_blank" rel="noreferrer">查看设备说明 ↗</a>
+          </div>
+        </div>
+        <p id="match-status" class="match-status" role="status">正在读取本地固件目录。</p>
+        <div id="image-list"></div>
+        <section id="verify" class="verify" hidden aria-labelledby="verify-title">
+          <h3 id="verify-title">校验下载文件</h3>
+          <p id="verify-image" class="spec"></p>
+          <label for="verify-file">选择刚下载的镜像</label>
+          <input id="verify-file" type="file">
+          <p id="verify-result" role="status" class="helper"></p>
+        </section>
+        <div id="handoff" class="handoff" hidden></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
