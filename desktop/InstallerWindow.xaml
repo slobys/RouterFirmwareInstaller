@@ -2,12 +2,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xml:lang="zh-CN" Title="软路由固件安装器" Width="1180" Height="780" MinWidth="920" MinHeight="630"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource CanvasSurface}" Foreground="{DynamicResource Ink}"
-        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="16" UseLayoutRounding="True" SnapsToDevicePixels="True"
-        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale" TextOptions.TextHintingMode="Fixed">
+        FontFamily="{DynamicResource UiTypeface}" FontSize="16" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Auto" TextOptions.TextHintingMode="Fixed">
   <Window.Resources>
     <SolidColorBrush x:Key="CanvasSurface" Color="#ECF2F9" />
     <SolidColorBrush x:Key="Ink" Color="#172A43" />
-    <SolidColorBrush x:Key="Muted" Color="#435671" />
+    <SolidColorBrush x:Key="Muted" Color="#354A64" />
     <SolidColorBrush x:Key="Accent" Color="#1451AC" />
     <SolidColorBrush x:Key="AccentHover" Color="#103D85" />
     <SolidColorBrush x:Key="AccentPressed" Color="#092A62" />
@@ -30,26 +30,27 @@
       <GradientStop Color="#F5F9FF" Offset="0.47" />
       <GradientStop Color="#E5F1FE" Offset="1" />
     </LinearGradientBrush>
-    <BitmapCache x:Key="TextBitmap" RenderAtScale="2.5" SnapsToDevicePixels="True" EnableClearType="False" />
-    <Style x:Key="TextRendering" TargetType="FrameworkElement">
-      <Setter Property="CacheMode" Value="{StaticResource TextBitmap}" />
-      <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality" />
-    </Style>
-    <Style TargetType="TextBlock" BasedOn="{StaticResource TextRendering}">
+    <Style TargetType="TextBlock">
       <Setter Property="Foreground" Value="{StaticResource Ink}" />
     </Style>
     <Style x:Key="SecondaryText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
       <Setter Property="Foreground" Value="{StaticResource Muted}" />
       <Setter Property="FontSize" Value="14" />
     </Style>
-    <Style x:Key="SmallText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-      <Setter Property="CacheMode" Value="{x:Null}" />
-      <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
+    <Style x:Key="DetailText" TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+      <Setter Property="Foreground" Value="{StaticResource Ink}" />
     </Style>
-    <Style x:Key="SmallSecondaryText" TargetType="TextBlock" BasedOn="{StaticResource SmallText}">
-      <Setter Property="Foreground" Value="{StaticResource Muted}" />
-      <Setter Property="FontSize" Value="14" />
+    <Style x:Key="PopupText" TargetType="Control">
+      <Setter Property="FontFamily" Value="{DynamicResource UiTypeface}" />
+      <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+      <Setter Property="TextOptions.TextRenderingMode" Value="Auto" />
+      <Setter Property="TextOptions.TextHintingMode" Value="Fixed" />
+      <Setter Property="UseLayoutRounding" Value="True" />
+      <Setter Property="SnapsToDevicePixels" Value="True" />
     </Style>
+    <Style TargetType="ToolTip" BasedOn="{StaticResource PopupText}" />
+    <Style TargetType="ContextMenu" BasedOn="{StaticResource PopupText}" />
+    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource PopupText}" />
     <Style x:Key="KeyFocus" TargetType="Control">
       <Setter Property="Template">
         <Setter.Value><ControlTemplate><Border BorderBrush="{StaticResource Accent}" BorderThickness="2" CornerRadius="8" Margin="-2" /></ControlTemplate></Setter.Value>
@@ -70,13 +71,8 @@
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Border CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
-              <ContentPresenter x:Name="ButtonLabel" Style="{StaticResource TextRendering}" TextElement.Foreground="{TemplateBinding Foreground}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True" />
+              <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True" />
             </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="TextOptions.TextFormattingMode" Value="Display">
-                <Setter TargetName="ButtonLabel" Property="CacheMode" Value="{x:Null}" />
-              </Trigger>
-            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -118,12 +114,14 @@
       </Style.Triggers>
     </Style>
     <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="Foreground" Value="{StaticResource Muted}" />
       <Setter Property="Padding" Value="9,6" />
       <Setter Property="MinHeight" Value="33" />
+    </Style>
+    <Style x:Key="DetailAction" TargetType="Button" BasedOn="{StaticResource Quiet}">
+      <Setter Property="Foreground" Value="{StaticResource Ink}" />
     </Style>
     <Style TargetType="RadioButton">
       <Setter Property="Foreground" Value="{StaticResource Muted}" />
@@ -134,7 +132,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
             <Border x:Name="Tab" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="7" Padding="{TemplateBinding Padding}">
-              <ContentPresenter Style="{StaticResource TextRendering}" TextElement.Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True">
@@ -152,7 +150,7 @@
                 <Setter TargetName="Tab" Property="BorderBrush" Value="{StaticResource Accent}" />
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Tab" Property="Opacity" Value="0.62" />
+                <Setter Property="Foreground" Value="{StaticResource Muted}" />
                 <Setter Property="Cursor" Value="Arrow" />
               </Trigger>
             </ControlTemplate.Triggers>
@@ -192,7 +190,6 @@
               </MultiTrigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Cursor" Value="Arrow" />
-                <Setter TargetName="Row" Property="Opacity" Value="0.62" />
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -242,7 +239,7 @@
                 <Border x:Name="Box" Width="17" Height="17" Background="{StaticResource Panel}" BorderBrush="{StaticResource ControlStroke}" BorderThickness="1" CornerRadius="4" Margin="0,0,9,0" VerticalAlignment="Center">
                   <Path x:Name="Check" Data="M 3,7 L 6,10 L 12,4" Stroke="{StaticResource OnAccent}" StrokeThickness="1.8" Visibility="Collapsed" />
                 </Border>
-                <ContentPresenter Style="{StaticResource TextRendering}" VerticalAlignment="Center" />
+                <ContentPresenter VerticalAlignment="Center" />
               </StackPanel>
             </Border>
             <ControlTemplate.Triggers>
@@ -330,11 +327,11 @@
         </StackPanel>
         <Button x:Name="AboutButton" Style="{StaticResource Quiet}" DockPanel.Dock="Right" Content="关于" VerticalAlignment="Center" Margin="14,0,0,0" />
         <StackPanel x:Name="Stages" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-          <TextBlock x:Name="TargetStage" Text="选择设备" Style="{StaticResource SmallText}" />
+          <TextBlock x:Name="TargetStage" Text="选择设备" />
           <Path Data="M 0,0 L 4,4 L 0,8" Stroke="{StaticResource ControlStroke}" Margin="13,0" VerticalAlignment="Center" />
-          <TextBlock x:Name="ImageStage" Text="准备镜像" Style="{StaticResource SmallText}" />
+          <TextBlock x:Name="ImageStage" Text="准备镜像" />
           <Path Data="M 0,0 L 4,4 L 0,8" Stroke="{StaticResource ControlStroke}" Margin="13,0" VerticalAlignment="Center" />
-          <TextBlock x:Name="MediaStage" Text="写入介质" Style="{StaticResource SmallText}" />
+          <TextBlock x:Name="MediaStage" Text="写入介质" />
         </StackPanel>
       </DockPanel>
     </Border>
@@ -364,14 +361,14 @@
               <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
               <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource Muted}" StrokeThickness="1.6" VerticalAlignment="Center" HorizontalAlignment="Left" Data="M 12,7 A 5,5 0 1 1 2,7 A 5,5 0 1 1 12,7 M 11,11 L 16,16" />
               <TextBox x:Name="SearchBox" Grid.Column="1" Background="Transparent" Foreground="{StaticResource Ink}" CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource HoverStroke}" BorderThickness="0" Padding="0" VerticalContentAlignment="Center" AutomationProperties.Name="搜索设备型号" />
-              <TextBlock x:Name="SearchHint" Grid.Column="1" Text="搜索型号或平台" Style="{StaticResource SmallSecondaryText}" VerticalAlignment="Center" IsHitTestVisible="False" />
-              <TextBlock x:Name="SearchShortcut" Grid.Column="2" Text="Ctrl+F" Style="{StaticResource SmallSecondaryText}" VerticalAlignment="Center" Margin="5,0,4,0" />
+              <TextBlock x:Name="SearchHint" Grid.Column="1" Text="搜索型号或平台" Style="{StaticResource SecondaryText}" VerticalAlignment="Center" IsHitTestVisible="False" />
+              <TextBlock x:Name="SearchShortcut" Grid.Column="2" Text="Ctrl+F" Style="{StaticResource SecondaryText}" VerticalAlignment="Center" Margin="5,0,4,0" />
               <Button x:Name="ClearSearch" Grid.Column="2" Content="清除" Style="{StaticResource Quiet}" Visibility="Collapsed" MinHeight="29" Padding="6,2" />
             </Grid>
           </Border>
           <DockPanel Grid.Row="3" Margin="1,0,2,5" LastChildFill="True" MinHeight="28">
             <Button x:Name="SwitchSource" DockPanel.Dock="Right" Style="{StaticResource Quiet}" MinHeight="28" Padding="6,3" Visibility="Collapsed" />
-            <TextBlock x:Name="SearchCount" Style="{StaticResource SmallSecondaryText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock x:Name="SearchCount" Style="{StaticResource SecondaryText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
           </DockPanel>
           <ListBox x:Name="DeviceList" Grid.Row="4" AutomationProperties.Name="设备搜索结果"
                    ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
@@ -384,9 +381,9 @@
                     <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource Accent}" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 4,4 L 18,4 L 18,18 L 4,18 Z M 8,8 L 14,8 L 14,14 L 8,14 Z M 0,8 H 4 M 0,14 H 4 M 18,8 H 22 M 18,14 H 22 M 8,0 V 4 M 14,0 V 4 M 8,18 V 22 M 14,18 V 22" />
                   </Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" Style="{StaticResource SmallText}" FontSize="16"
+                    <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" FontSize="16"
                                TextWrapping="Wrap" TextTrimming="CharacterEllipsis" LineHeight="22" LineStackingStrategy="BlockLineHeight" MaxHeight="44" />
-                    <TextBlock Text="{Binding Detail}" Style="{StaticResource SmallSecondaryText}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                    <TextBlock Text="{Binding Detail}" Style="{StaticResource SecondaryText}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
                   </StackPanel>
                 </Grid>
               </DataTemplate>
@@ -414,7 +411,7 @@
                   </Border>
                 </Canvas>
               </Viewbox>
-              <TextBlock Text="制作启动介质" FontSize="32" FontWeight="SemiBold" TextAlignment="Center" />
+              <TextBlock Text="制作启动介质" FontSize="32" TextAlignment="Center" />
               <TextBlock Text="在左侧搜索或选择设备，查看适合它的启动镜像。" Style="{StaticResource SecondaryText}" FontSize="16" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,25" />
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                 <Button x:Name="R4SShortcut" Content="查找 NanoPi R4S" Margin="0,0,10,0" />
@@ -423,15 +420,15 @@
             </StackPanel>
           </Grid>
 
-          <Grid x:Name="SelectionPane" Visibility="Collapsed">
+          <Grid x:Name="SelectionPane" Visibility="Collapsed" TextOptions.TextRenderingMode="Grayscale">
             <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <ScrollViewer x:Name="SelectionScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <StackPanel Margin="23,17,24,17">
                 <DockPanel LastChildFill="True">
-                  <Button x:Name="GuideButton" Style="{StaticResource Quiet}" DockPanel.Dock="Right" Content="官方安装说明" VerticalAlignment="Top" Margin="8,0,0,0" />
-                  <TextBlock x:Name="ModelTitle" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="28" Margin="0,3,0,0" />
+                  <Button x:Name="GuideButton" Style="{StaticResource DetailAction}" DockPanel.Dock="Right" Content="官方安装说明" VerticalAlignment="Top" Margin="8,0,0,0" />
+                  <TextBlock x:Name="ModelTitle" TextWrapping="Wrap" FontSize="28" Margin="0,3,0,0" />
                 </DockPanel>
-                <TextBlock x:Name="ModelDetails" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,8,0,15" />
+                <TextBlock x:Name="ModelDetails" Style="{StaticResource DetailText}" TextWrapping="Wrap" Margin="0,8,0,15" />
                 <StackPanel x:Name="BootPanel" Margin="0,0,0,14" Visibility="Collapsed">
                   <TextBlock Text="目标启动方式" Margin="0,0,0,7" />
                   <StackPanel Orientation="Horizontal" Background="{StaticResource Inset}" HorizontalAlignment="Left">
@@ -441,18 +438,18 @@
                 </StackPanel>
                 <Border Height="1" Background="{StaticResource Stroke}" />
                 <TextBlock x:Name="ImageHeading" Text="启动镜像" FontSize="19" Margin="0,13,0,6" />
-                <TextBlock x:Name="ImageHelp" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,9" />
+                <TextBlock x:Name="ImageHelp" Style="{StaticResource DetailText}" TextWrapping="Wrap" Margin="0,0,0,9" />
                 <ListBox x:Name="ImageList" Margin="-3,0,-4,10" AutomationProperties.Name="可用启动镜像" MaxHeight="220">
                   <ListBox.ItemTemplate>
                     <DataTemplate>
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                         <StackPanel>
-                          <TextBlock Text="{Binding Title}" Style="{StaticResource {x:Type TextBlock}}" FontSize="16" Margin="0,0,0,4" />
+                          <TextBlock Text="{Binding Title}" FontSize="16" Margin="0,0,0,4" />
                           <TextBlock Text="{Binding FormatHelp}" TextWrapping="Wrap" Margin="0,0,0,4">
                             <TextBlock.Style>
-                              <Style TargetType="TextBlock" BasedOn="{StaticResource SmallText}">
-                                <Setter Property="FontSize" Value="14" />
+                              <Style TargetType="TextBlock" BasedOn="{StaticResource DetailText}">
                                 <Style.Triggers>
                                   <DataTrigger Binding="{Binding FormatHelp}" Value="">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -461,9 +458,9 @@
                               </Style>
                             </TextBlock.Style>
                           </TextBlock>
-                          <TextBlock Text="{Binding FileName}" ToolTip="{Binding FileName}" Style="{StaticResource SecondaryText}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
-                        <TextBlock Grid.Column="1" Text="{Binding Size}" Style="{StaticResource SecondaryText}" Margin="10,0,0,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding Size}" Style="{StaticResource DetailText}" Margin="10,0,0,0" />
+                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding FileName}" ToolTip="{Binding FileName}" Style="{StaticResource DetailText}" TextTrimming="CharacterEllipsis" />
                       </Grid>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
@@ -475,7 +472,7 @@
                       <Button x:Name="DownloadButton" DockPanel.Dock="Right" Content="下载并校验" Style="{StaticResource Primary}" Margin="12,0,0,0" />
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="DropTitle" Text="已有镜像？拖到这里" />
-                        <Button x:Name="ImportButton" Content="选择本地文件" Style="{StaticResource Quiet}" HorizontalAlignment="Left" Margin="-5,0,0,0" Padding="5,3" MinHeight="28" />
+                        <Button x:Name="ImportButton" Content="选择本地文件" Style="{StaticResource DetailAction}" HorizontalAlignment="Left" Margin="-5,0,0,0" Padding="5,3" MinHeight="28" />
                       </StackPanel>
                     </DockPanel>
                     <Grid x:Name="PrepareProgressRow" Grid.Row="1" Margin="0,9,0,0" Visibility="Collapsed">
@@ -487,16 +484,16 @@
                     </Grid>
                   </Grid>
                 </Border>
-                <TextBlock x:Name="MediaHint" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,11,0,0" />
+                <TextBlock x:Name="MediaHint" Style="{StaticResource DetailText}" TextWrapping="Wrap" Margin="0,11,0,0" />
                 <Border x:Name="FirstBootPane" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="10" Background="{StaticResource Inset}" Margin="0,15,0,0" Visibility="Collapsed">
                   <StackPanel>
-                    <Button x:Name="FirstBootToggle" Style="{StaticResource Quiet}" HorizontalContentAlignment="Left" Padding="12,7" MinHeight="42"
+                    <Button x:Name="FirstBootToggle" Style="{StaticResource DetailAction}" HorizontalContentAlignment="Left" Padding="12,7" MinHeight="42"
                             Content="首次启动设置 · 内网地址与密码" AutomationProperties.Name="展开首次启动设置" />
                     <StackPanel x:Name="FirstBootFields" Margin="12,0,12,12" Visibility="Collapsed">
                       <TextBlock Text="内网管理地址" Margin="0,2,0,4" />
                       <TextBox x:Name="FirstBootAddress" Style="{StaticResource InputField}" AutomationProperties.Name="内网管理地址及 CIDR 前缀"
                                ToolTip="示例 192.168.8.1/24，只填地址时使用 /24" CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource HoverStroke}" />
-                      <TextBlock Text="可选，格式如 192.168.8.1/24。" Style="{StaticResource SecondaryText}" Margin="0,4,0,9" />
+                      <TextBlock Text="可选，格式如 192.168.8.1/24。" Style="{StaticResource DetailText}" Margin="0,4,0,9" />
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <StackPanel>
@@ -508,6 +505,26 @@
                           <PasswordBox x:Name="FirstBootConfirmation" Style="{StaticResource InputField}" AutomationProperties.Name="确认后台密码" CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource HoverStroke}" />
                         </StackPanel>
                       </Grid>
+                      <StackPanel x:Name="FirstBootBroadband" Margin="0,12,0,0" Visibility="Collapsed">
+                        <CheckBox x:Name="FirstBootPppoe" Content="首次启动时自动宽带拨号（PPPoE）" />
+                        <StackPanel x:Name="PppoeCredentials" Margin="0,8,0,0" Visibility="Collapsed">
+                          <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <StackPanel>
+                              <TextBlock Text="宽带账号" Margin="0,0,0,4" />
+                              <TextBox x:Name="PppoeUser" Style="{StaticResource InputField}" AutomationProperties.Name="运营商宽带账号"
+                                       CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource HoverStroke}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                              <TextBlock Text="拨号密码" Margin="0,0,0,4" />
+                              <PasswordBox x:Name="PppoePassword" Style="{StaticResource InputField}" AutomationProperties.Name="运营商拨号密码"
+                                           CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource HoverStroke}" />
+                            </StackPanel>
+                          </Grid>
+                          <TextBlock Text="拨号凭据会写入介质。上级光猫已拨号时，请关闭此选项。"
+                                     Style="{StaticResource DetailText}" TextWrapping="Wrap" Margin="0,5,0,0" />
+                        </StackPanel>
+                      </StackPanel>
                       <TextBlock x:Name="FirstBootFeedback" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,9,0,0" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
                   </StackPanel>
@@ -516,7 +533,7 @@
             </ScrollViewer>
             <Border x:Name="WritePanel" Grid.Row="1" BorderBrush="{StaticResource Stroke}" BorderThickness="0,1,0,0" Background="{StaticResource Panel}" CornerRadius="0,0,14,14" Padding="22,12,22,12" Visibility="Collapsed">
               <StackPanel>
-                <TextBlock x:Name="WriteHint" Style="{StaticResource SecondaryText}" Text="镜像校验通过后可以写入。" TextWrapping="Wrap" />
+                <TextBlock x:Name="WriteHint" Style="{StaticResource DetailText}" Text="镜像校验通过后可以写入。" TextWrapping="Wrap" />
                 <StackPanel x:Name="MediaControls" Visibility="Collapsed">
                   <DockPanel Margin="0,8,0,5">
                     <Button x:Name="RefreshMedia" DockPanel.Dock="Right" Content="刷新" Margin="8,0,0,0" />
@@ -551,12 +568,12 @@
                             HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                     <StackPanel Grid.Column="1">
-                      <TextBlock Text="写入完成" Style="{StaticResource SmallText}" Foreground="{StaticResource Success}"
-                                 FontSize="25" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2" />
-                      <TextBlock x:Name="CompleteDisk" Style="{StaticResource SmallText}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                      <TextBlock x:Name="CompleteStep" Style="{StaticResource SmallSecondaryText}" Margin="0,5,0,0" TextWrapping="Wrap" />
-                      <TextBlock x:Name="CompleteAddress" Style="{StaticResource SmallSecondaryText}" Margin="0,3,0,0" TextWrapping="Wrap" />
-                      <TextBlock x:Name="EjectStatus" Style="{StaticResource SmallText}"
+                      <TextBlock Text="写入完成" Foreground="{StaticResource Success}"
+                                 FontSize="25" AutomationProperties.HeadingLevel="Level2" />
+                      <TextBlock x:Name="CompleteDisk" Margin="0,4,0,0" TextWrapping="Wrap" />
+                      <TextBlock x:Name="CompleteStep" Style="{StaticResource SecondaryText}" Margin="0,5,0,0" TextWrapping="Wrap" />
+                      <TextBlock x:Name="CompleteAddress" Style="{StaticResource SecondaryText}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                      <TextBlock x:Name="EjectStatus"
                                  Margin="0,5,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
                       <WrapPanel Margin="0,9,0,0">
                         <Button x:Name="EjectMedia" Content="安全弹出" Style="{StaticResource Primary}" MinWidth="99" Margin="0,0,8,4" />

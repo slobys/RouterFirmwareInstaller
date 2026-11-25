@@ -15,6 +15,15 @@ $overlay = Join-Path $root 'desktop/assets/istore-overlay.img.gz'
 $presets = Join-Path $root 'desktop/assets/firstboot-profiles.json.gz'
 $logo = Join-Path $root 'desktop/assets/router-firmware-logo.png'
 $icon = Join-Path $root 'desktop/assets/router-firmware.ico'
+$fontDirectory = Join-Path $root 'desktop/assets/fonts'
+$fontResources = Join-Path $build 'RouterFirmwareInstaller.g.resources'
+$resources = [System.Resources.ResourceWriter]::new($fontResources)
+try {
+    foreach ($font in @('regular.ttf', 'semibold.ttf')) {
+        $resources.AddResource("fonts/$font", [IO.File]::OpenRead((Join-Path $fontDirectory $font)), $true)
+    }
+}
+finally { $resources.Dispose() }
 $framework = Split-Path -Parent $compiler
 $wpf = Join-Path $framework 'WPF'
 $sources = @('FirmwareCatalog.cs', 'FirmwareFiles.cs', 'FirstBoot.cs', 'InstallerWindow.cs', 'RawMedia.cs', 'WindowsMedia.cs') |
@@ -24,7 +33,8 @@ $compilerArgs = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/
     "/reference:$framework\System.Xaml.dll", '/reference:System.Net.Http.dll',
     '/reference:System.Web.Extensions.dll', '/reference:System.Management.dll', "/out:$staged", "/win32manifest:$manifest", "/win32icon:$icon",
     "/resource:$layout,InstallerLayout", "/resource:$catalog,FirmwareCatalog",
-    "/resource:$overlay,FirstBootOverlay", "/resource:$presets,FirstBootProfiles", "/resource:$logo,InstallerLogo") + $sources
+    "/resource:$overlay,FirstBootOverlay", "/resource:$presets,FirstBootProfiles", "/resource:$logo,InstallerLogo",
+    "/resource:$fontResources,RouterFirmwareInstaller.g.resources", "/resource:$fontDirectory/OFL.txt,UiFontLicense") + $sources
 & $compiler @compilerArgs
 if ($LASTEXITCODE -ne 0) { throw "Windows build failed with exit code $LASTEXITCODE." }
 Copy-Item -LiteralPath $staged -Destination $output -Force

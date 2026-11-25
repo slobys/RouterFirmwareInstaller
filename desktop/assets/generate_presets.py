@@ -132,6 +132,20 @@ def verify_init(read, family, device, name):
             raise ValueError(f'{name}: native boot archive import changed')
 
 
+def supports_pppoe(read):
+    def optional(path):
+        try:
+            return read(path)
+        except subprocess.CalledProcessError:
+            return ''
+
+    handler = optional('lib/netifd/proto/ppp.sh')
+    if 'add_protocol pppoe' not in handler:
+        return False
+    return ('P:ppp-mod-pppoe' in optional('lib/apk/db/installed').splitlines() or
+            'Package: ppp-mod-pppoe' in optional('usr/lib/opkg/status').splitlines())
+
+
 def add_boot_archive(original, scratch, mcopy):
     partition = scratch / 'boot.img'
     partition.write_bytes(original)
@@ -182,8 +196,9 @@ def build_profile(family, device, image, images, mcopy):
         raw_size = unpack(images / name, raw, image['sha256'])
         with raw.open('rb') as disk:
             layout = partitions(disk)
-            verify_init(root_reader(disk, raw, layout[1], scratch), family, device, name)
-            profile = {'name': name, 'sha256': image['sha256'], 'rawSize': raw_size}
+            read = root_reader(disk, raw, layout[1], scratch)
+            verify_init(read, family, device, name)
+            profile = {'name': name, 'sha256': image['sha256'], 'rawSize': raw_size, 'pppoe': supports_pppoe(read)}
             if family == 'istore':
                 start, length = layout[2]
                 if read_at(disk, start, 8) != b'RESET000' or read_at(disk, layout[1][0], 4) != b'hsqs':

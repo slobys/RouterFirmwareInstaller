@@ -19,9 +19,12 @@ namespace RouterFirmwareInstaller
         private readonly string mask;
         private readonly uint dhcpStart;
         private readonly uint dhcpLimit;
+        private string pppoeUser;
+        private string pppoePassword;
 
-        internal bool IsEmpty { get { return address.Length == 0 && password.Length == 0; } }
+        internal bool IsEmpty { get { return address.Length == 0 && password.Length == 0 && !HasPppoe; } }
         internal bool HasPassword { get { return password.Length > 0; } }
+        internal bool HasPppoe { get { return pppoeUser != null; } }
         internal string ManageUrl { get { return address.Length == 0 ? "" : "http://" + address + "/"; } }
 
         private FirstBootSettings(string address, string mask, uint dhcpStart, uint dhcpLimit, string password)
@@ -82,6 +85,22 @@ namespace RouterFirmwareInstaller
                 .Select(octet => octet.ToString(CultureInfo.InvariantCulture)));
         }
 
+        internal void SetPppoe(string username, string broadbandPassword)
+        {
+            if (String.IsNullOrWhiteSpace(username) || String.IsNullOrWhiteSpace(broadbandPassword))
+                throw new FormatException("请填写运营商提供的宽带账号和拨号密码。");
+            if (Encoding.UTF8.GetByteCount(username) > 128 || Encoding.UTF8.GetByteCount(broadbandPassword) > 128 ||
+                username.Any(Char.IsControl) || broadbandPassword.Any(Char.IsControl))
+                throw new FormatException("宽带账号和密码每项最多 128 个 UTF-8 字节，不能包含控制字符。");
+            pppoeUser = username;
+            pppoePassword = broadbandPassword;
+        }
+
+        private static string ShellValue(string value)
+        {
+            return "'" + value.Replace("'", "'\\''") + "'";
+        }
+
         internal byte[] Script()
         {
             var script = new StringBuilder("#!/bin/sh\n");
@@ -108,8 +127,46 @@ namespace RouterFirmwareInstaller
                               "    uci -q set dhcp.lan.limit='").Append(dhcpLimit.ToString(CultureInfo.InvariantCulture)).Append("' || exit 1\n" +
                               "    uci -q commit dhcp || exit 1\nfi\n");
             }
+            if (HasPppoe)
+            {
+                script.Append("wan_type=$(uci -q get network.wan)\n" +
+                              "wan_device=$(uci -q get network.wan.device || uci -q get network.wan.ifname)\n" +
+                              "assign_wan=0\n" +
+                              "if [ -z \"$wan_device\" ] && [ \"$(uname -m)\" = x86_64 ]; then\n" +
+                              "    used_ports=$(uci -q show network | sed -n '/\\.\\(device\\|ports\\|ifname\\)=/s/^[^=]*=//p' | tr \"'\\n\" '  ')\n" +
+                              "    for link in /sys/class/net/*; do\n" +
+                              "        [ -d \"$link/device\" ] && [ \"$(cat \"$link/type\")\" = 1 ] &&\n" +
+                              "            [ ! -e \"$link/phy80211\" ] && [ ! -e \"$link/wireless\" ] && [ ! -L \"$link/master\" ] || continue\n" +
+                              "        port=${link##*/}\n" +
+                              "        case \" $used_ports \" in *\" $port \"*) continue ;; esac\n" +
+                              "        if [ -n \"$wan_device\" ]; then wan_device=; break; fi\n" +
+                              "        wan_device=$port\n" +
+                              "    done\n" +
+                              "    [ -n \"$wan_device\" ] && assign_wan=1\n" +
+                              "fi\n" +
+                              "for plugin in /usr/lib/pppd/*/pppoe.so; do [ -f \"$plugin\" ] && break; done\n" +
+                              "if { [ \"$wan_type\" != interface ] && { [ -n \"$wan_type\" ] || [ \"$assign_wan\" != 1 ]; }; } ||\n" +
+                              "   [ -z \"$wan_device\" ] ||\n" +
+                              "   [ ! -x /usr/sbin/pppd ] || [ ! -f \"$plugin\" ]; then\n" +
+                              "    logger -t router-installer 'PPPoE preset requires an unambiguous WAN port and the PPPoE driver'\n" +
+                              "    exit 1\nfi\n" +
+                              "apply_router_pppoe() {\n" +
+                              "    if [ \"$assign_wan\" = 1 ]; then\n" +
+                              "        uci -q set network.wan=interface && uci -q set \"network.wan.device=$wan_device\" || return 1\n" +
+                              "    fi\n" +
+                              "    uci -q set network.wan.proto=pppoe &&\n" +
+                              "    uci -q set network.wan.auto=1 &&\n" +
+                              "    uci -q set network.wan.username=").Append(ShellValue(pppoeUser)).Append(" &&\n" +
+                              "    uci -q set network.wan.password=").Append(ShellValue(pppoePassword)).Append(" &&\n" +
+                              "    uci -q commit network\n" +
+                              "}\n" +
+                              "if ! apply_router_pppoe; then\n" +
+                              "    uci -q revert network.wan\n" +
+                              "    logger -t router-installer 'Could not save the PPPoE preset'\n" +
+                              "    exit 1\nfi\n");
+            }
             script.Append("exit 0\n#\n"); // The remainder of the allocated block is a shell comment.
-            return Encoding.ASCII.GetBytes(script.ToString());
+            return Encoding.UTF8.GetBytes(script.ToString());
         }
     }
 
@@ -230,10 +287,17 @@ namespace RouterFirmwareInstaller
             return Find(image) != null;
         }
 
+        internal static bool SupportsPppoe(FirmwareImage image)
+        {
+            var profile = Find(image);
+            return profile != null && profile.pppoe;
+        }
+
         internal static string Create(FileStream original, FirmwareImage firmware, string output, FirstBootSettings settings, CancellationToken cancellation)
         {
             var profile = Find(firmware);
             if (profile == null || settings.IsEmpty) throw new InvalidOperationException("所选镜像没有可用的首次启动预设。");
+            if (settings.HasPppoe && !profile.pppoe) throw new InvalidOperationException("所选镜像没有可用的 PPPoE 预设。");
             using (var sha = SHA256.Create())
                 if (!String.Equals(BitConverter.ToString(sha.ComputeHash(original)).Replace("-", ""), profile.sha256, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("制作预设前，官方镜像重新校验失败。");
@@ -407,6 +471,7 @@ namespace RouterFirmwareInstaller
         public string name { get; set; }
         public string sha256 { get; set; }
         public string method { get; set; }
+        public bool pppoe { get; set; }
         public long rawSize { get; set; }
         public long offset { get; set; }
         public long length { get; set; }

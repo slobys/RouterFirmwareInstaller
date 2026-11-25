@@ -22,8 +22,8 @@ using System.Windows.Shapes;
 
 [assembly: AssemblyTitle("软路由固件安装器")]
 [assembly: AssemblyDescription("OpenWrt / iStoreOS / ImmortalWrt 启动介质制作")]
-[assembly: AssemblyVersion("0.5.1.0")]
-[assembly: AssemblyFileVersion("0.5.1.0")]
+[assembly: AssemblyVersion("0.5.7.0")]
+[assembly: AssemblyFileVersion("0.5.7.0")]
 
 namespace RouterFirmwareInstaller
 {
@@ -91,6 +91,8 @@ namespace RouterFirmwareInstaller
             this.catalog = catalog;
             this.files = files;
             using (var layout = OpenResource("InstallerLayout")) Window = (Window)XamlReader.Load(layout);
+            Window.Resources["UiTypeface"] = new FontFamily(new Uri("pack://application:,,,/"),
+                "Microsoft YaHei, Microsoft YaHei UI, /RouterFirmwareInstaller;component/fonts/#Router Firmware Sans, Segoe UI");
             using (var logo = OpenResource("InstallerLogo"))
             {
                 var mark = BitmapFrame.Create(logo, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
@@ -173,7 +175,7 @@ namespace RouterFirmwareInstaller
             };
             Get<Button>("R4SShortcut").Click += (sender, args) => SearchFor("R4S");
             Get<Button>("X86Shortcut").Click += (sender, args) => SearchFor("x86/64");
-            devices.SelectionChanged += (sender, args) => { if (!updating) SelectDevice(true); };
+            devices.SelectionChanged += (sender, args) => { if (!updating) SelectDevice(); };
             Get<RadioButton>("UefiOption").Checked += (sender, args) => { if (!updating) RefreshImages(); };
             Get<RadioButton>("BiosOption").Checked += (sender, args) => { if (!updating) RefreshImages(); };
             images.SelectionChanged += (sender, args) => { if (!updating) { ResetFirstBoot(); ResetPreparation(); } };
@@ -212,6 +214,17 @@ namespace RouterFirmwareInstaller
             Get<TextBox>("FirstBootAddress").TextChanged += (sender, args) => UpdateActions();
             Get<PasswordBox>("FirstBootPassword").PasswordChanged += (sender, args) => UpdateActions();
             Get<PasswordBox>("FirstBootConfirmation").PasswordChanged += (sender, args) => UpdateActions();
+            var pppoe = Get<CheckBox>("FirstBootPppoe");
+            pppoe.Checked += (sender, args) => { Show("PppoeCredentials", true); UpdateActions(); };
+            pppoe.Unchecked += (sender, args) =>
+            {
+                Show("PppoeCredentials", false);
+                Get<TextBox>("PppoeUser").Clear();
+                Get<PasswordBox>("PppoePassword").Clear();
+                UpdateActions();
+            };
+            Get<TextBox>("PppoeUser").TextChanged += (sender, args) => UpdateActions();
+            Get<PasswordBox>("PppoePassword").PasswordChanged += (sender, args) => UpdateActions();
             download.Click += async (sender, args) => await PrepareAsync(null);
             import.Click += async (sender, args) =>
             {
@@ -277,10 +290,10 @@ namespace RouterFirmwareInstaller
             }
             finally { updating = false; }
             if (found.Length != 0) devices.ScrollIntoView(devices.SelectedItem ?? found[0]);
-            if (previous != Device || Device == null) SelectDevice(false);
+            if (previous != Device || Device == null) SelectDevice();
         }
 
-        private void SelectDevice(bool animate)
+        private void SelectDevice()
         {
             var device = Device;
             Show("Welcome", device == null);
@@ -301,9 +314,6 @@ namespace RouterFirmwareInstaller
                     DeviceRow.Platform(device), device.variants == null ? null : String.Join(" / ", device.variants) }
                     .Where(value => !String.IsNullOrWhiteSpace(value)));
                 Show("BootPanel", device.IsX86);
-                if (animate && SystemParameters.ClientAreaAnimation)
-                    Get<Grid>("SelectionPane").BeginAnimation(UIElement.OpacityProperty,
-                        new DoubleAnimation(0.65, 1, TimeSpan.FromMilliseconds(145)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
             }
             RefreshImages();
         }
@@ -341,6 +351,8 @@ namespace RouterFirmwareInstaller
             Get<TextBox>("FirstBootAddress").Clear();
             Get<PasswordBox>("FirstBootPassword").Clear();
             Get<PasswordBox>("FirstBootConfirmation").Clear();
+            Get<CheckBox>("FirstBootPppoe").IsChecked = false;
+            Show("FirstBootBroadband", FirstBootImage.SupportsPppoe(Image));
             Show("FirstBootFields", false);
             Show("FirstBootPane", FirstBootImage.Supports(Image));
         }
@@ -354,6 +366,8 @@ namespace RouterFirmwareInstaller
             {
                 var entered = FirstBootSettings.Parse(Get<TextBox>("FirstBootAddress").Text,
                     Get<PasswordBox>("FirstBootPassword").Password, Get<PasswordBox>("FirstBootConfirmation").Password);
+                if (FirstBootImage.SupportsPppoe(Image) && Get<CheckBox>("FirstBootPppoe").IsChecked == true)
+                    entered.SetPppoe(Get<TextBox>("PppoeUser").Text, Get<PasswordBox>("PppoePassword").Password);
                 if (!entered.IsEmpty) settings = entered;
                 return true;
             }
@@ -368,7 +382,8 @@ namespace RouterFirmwareInstaller
             bool expanded = Get<StackPanel>("FirstBootFields").Visibility == Visibility.Visible;
             var toggle = Get<Button>("FirstBootToggle");
             toggle.Content = expanded ? "首次启动设置　收起" :
-                !valid ? "首次启动设置　需要修改" : settings != null ? "首次启动设置　已填写" : "首次启动设置 · 内网地址与密码";
+                !valid ? "首次启动设置　需要修改" : settings != null ? "首次启动设置　已填写" :
+                FirstBootImage.SupportsPppoe(Image) ? "首次启动设置 · 内网与宽带拨号" : "首次启动设置 · 内网地址与密码";
             System.Windows.Automation.AutomationProperties.SetName(toggle, toggle.Content.ToString());
             var feedback = Label("FirstBootFeedback");
             feedback.Foreground = valid ? (settings == null ? muted : success) : error;
@@ -380,7 +395,8 @@ namespace RouterFirmwareInstaller
         private static string FirstBootSummary(FirstBootSettings settings)
         {
             return String.Join("  ·  ", new[] { settings.ManageUrl.Length == 0 ? null : "新后台 " + settings.ManageUrl,
-                settings.HasPassword ? "首次启动时更新后台密码" : null }.Where(line => line != null));
+                settings.HasPassword ? "首次启动时更新后台密码" : null,
+                settings.HasPppoe ? "已预设宽带拨号" : null }.Where(line => line != null));
         }
 
         private void ResetPreparation()
@@ -593,8 +609,10 @@ namespace RouterFirmwareInstaller
             Label("CompleteStep").Text = Device.IsX86 ? "已通过读回校验。弹出后，用此介质启动目标机器。" :
                 "已通过读回校验。弹出后，按机型说明插卡并启动。";
             string address = settings == null ? "" : settings.ManageUrl;
-            Label("CompleteAddress").Text = "启动后访问 " + address;
-            Show("CompleteAddress", address.Length > 0);
+            string broadband = settings != null && settings.HasPppoe ? "将光猫接到 WAN 口，路由器启动后会尝试拨号。" : null;
+            Label("CompleteAddress").Text = String.Join("\n", new[] { address.Length > 0 ? "启动后访问 " + address : null, broadband }
+                .Where(line => line != null));
+            Show("CompleteAddress", address.Length > 0 || broadband != null);
             Show("MediaProgressRow", false);
             UpdateActions();
             SetStatus("写入完成，已通过读回校验。", success);
@@ -704,9 +722,15 @@ namespace RouterFirmwareInstaller
         private void ShowAbout()
         {
             var dialog = Dialog("关于软路由固件安装器", 440);
-            dialog.Content = new TextBlock { Margin = new Thickness(22), TextWrapping = TextWrapping.Wrap,
+            var content = new StackPanel { Margin = new Thickness(22) };
+            content.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap,
                 Text = "软路由固件安装器  " + Assembly.GetExecutingAssembly().GetName().Version.ToString(3) +
-                    "\n\nOpenWrt / iStoreOS / ImmortalWrt\n使用 Windows 原生接口写入启动镜像并校验。" };
+                    "\n\nOpenWrt / iStoreOS / ImmortalWrt\n使用 Windows 原生接口写入启动镜像并校验。" });
+            using (var reader = new StreamReader(OpenResource("UiFontLicense")))
+                content.Children.Add(new Expander { Header = "字体许可", Margin = new Thickness(0, 12, 0, 0),
+                    Content = new TextBox { Text = reader.ReadToEnd(), IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Height = 200, FontSize = 14 } });
+            dialog.Content = content;
             dialog.ShowDialog();
         }
 
