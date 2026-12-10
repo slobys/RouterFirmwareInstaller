@@ -30,9 +30,9 @@ jobs:
       VERIFY_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_only }}
       TAG: v0.9.7
       RELEASE_ID: '476069393'
-      SOURCE_SHA: acf1b2fa316b33534c722eba2f90ea504db71686
-      EXE_SHA: a67741ef62dd80428e2ba1aadb846a07886618529fabee93b8b09ea93fc664a5
-      CHECKSUM_SHA: 9dcb3892a26f7c2ec8cb588ca805ab6c57495fa9a682e3e8ecbb0c3f9e018a89
+      SOURCE_SHA: cea9ddb2cf69c41cc9adcfbf3652081c69033c31
+      EXE_SHA: 164abef70bc7afaab1e7fff1f3a32b75be937404d0b2a9911ce9a3afc8577bea
+      CHECKSUM_SHA: daa1b9fd8ecf6f6e1c95a5a46c8dcebb950992b8014d0374e463e8a579a0fede
       PUBLISH_AFTER: '2026-12-23T04:00:00Z'
       PUBLISH_UNTIL: '2026-12-24T04:00:00Z'
     steps:
