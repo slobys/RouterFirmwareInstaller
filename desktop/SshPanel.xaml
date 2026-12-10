@@ -51,13 +51,27 @@
           <Border x:Name="OutputFrame" Grid.Row="1" CornerRadius="11" Background="{DynamicResource TerminalSurface}"
                   BorderBrush="{DynamicResource Stroke}" BorderThickness="1">
             <Grid>
-              <Border x:Name="TerminalImageLayer" CornerRadius="10" Background="{DynamicResource TerminalImage}" IsHitTestVisible="False"/>
+              <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <Border x:Name="TerminalImageLayer" Grid.RowSpan="2" CornerRadius="10" Background="{DynamicResource TerminalImage}" IsHitTestVisible="False"/>
               <local:SshTerminalEditor x:Name="Output" Margin="3" IsReadOnly="True"
                        FontFamily="{DynamicResource CodeTypeface}" FontSize="{DynamicResource TerminalFontSize}" Padding="9,6"
                        TextOptions.TextFormattingMode="{DynamicResource TerminalOutputTextFormattingMode}"
                        Foreground="{DynamicResource TerminalInk}" Background="Transparent" BorderThickness="0"
                        HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" WordWrap="True"
                        AutomationProperties.Name="SSH 会话，可直接输入，Enter 发送" />
+              <Border x:Name="TerminalPastePanel" Grid.Row="1" Visibility="Collapsed" Margin="6,0,6,6" Padding="8"
+                      CornerRadius="8" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1">
+                <DockPanel>
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="8,0,0,0">
+                    <Button x:Name="CancelTerminalPaste" Content="取消" Margin="0,0,6,0"/>
+                    <Button x:Name="SendTerminalPaste" Content="发送" Style="{DynamicResource Primary}"/>
+                  </StackPanel>
+                  <TextBox x:Name="TerminalPasteDraft" Style="{DynamicResource InputField}" AcceptsReturn="True"
+                           TextWrapping="Wrap" MinHeight="36" MaxHeight="96" VerticalScrollBarVisibility="Auto"
+                           FontFamily="{DynamicResource CodeTypeface}" AutomationProperties.Name="待发送到 SSH 会话的粘贴内容"
+                           ToolTip="Enter 发送，Shift+Enter 换行，Esc 取消"/>
+                </DockPanel>
+              </Border>
             </Grid>
           </Border>
 

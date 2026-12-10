@@ -36,6 +36,8 @@ namespace RouterFirmwareInstaller
         private readonly string settingsDirectory;
         private readonly TextEditor command;
         private readonly SshTerminalEditor output;
+        private readonly Border terminalPastePanel;
+        private readonly TextBox terminalPasteDraft;
         private readonly SshEditorColors outputColors;
         private readonly SshOutput transcript;
         private readonly PasswordBox password;
@@ -82,6 +84,8 @@ namespace RouterFirmwareInstaller
                 root = (Border)XamlReader.Load(panelMarkup);
             command = Get<TextEditor>("Command");
             output = Get<SshTerminalEditor>("Output");
+            terminalPastePanel = Get<Border>("TerminalPastePanel");
+            terminalPasteDraft = Get<TextBox>("TerminalPasteDraft");
             output.EnableNativeOutput(Get<Border>("OutputFrame"), Get<Border>("TerminalImageLayer"));
             transcript = new SshOutput(output);
             foreach (var editor in new[] { output, command })
@@ -114,8 +118,15 @@ namespace RouterFirmwareInstaller
             };
             Get<Button>("Send").Click += async (sender, args) => await SendAsync(false);
             Get<Button>("Interrupt").Click += async (sender, args) => await SendAsync(true);
+            Get<Button>("SendTerminalPaste").Click += async (sender, args) => await SendTerminalPasteAsync();
+            Get<Button>("CancelTerminalPaste").Click += (sender, args) => CloseTerminalPaste(true);
+            terminalPasteDraft.PreviewKeyDown += TerminalPasteKeyDown;
             output.PreviewKeyDown += OutputKeyDown;
             output.PreviewTextInput += OutputTextInput;
+            var pasteToTerminal = new RoutedCommand();
+            output.TextArea.InputBindings.Add(new KeyBinding(pasteToTerminal, Key.V, ModifierKeys.Control));
+            output.TextArea.CommandBindings.Add(new CommandBinding(pasteToTerminal,
+                async (sender, args) => await PasteClipboardIntoTerminalAsync()));
             command.PreviewKeyDown += CommandKeyDown;
             DataObject.AddPastingHandler(command.TextArea, PasteCommand);
             BindEditorMenu(output, true);
@@ -353,6 +364,7 @@ namespace RouterFirmwareInstaller
         {
             if (closed) return;
             Get<Button>("Send").IsEnabled = Get<Button>("Interrupt").IsEnabled = connected && !sending;
+            Get<Button>("SendTerminalPaste").IsEnabled = Get<Button>("CancelTerminalPaste").IsEnabled = connected && !sending;
             Get<DockPanel>("DirectoryStatus").Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
             stateChanged();
         }
@@ -442,6 +454,7 @@ namespace RouterFirmwareInstaller
             finally
             {
                 AnswerPrompt(false);
+                CloseTerminalPaste(false);
                 if (!closed) KeepUnsentPassword();
                 ClearFirstPassword();
                 ClearSessionCredentials();
@@ -608,6 +621,7 @@ namespace RouterFirmwareInstaller
             if (session == null) return;
             userStopped = true;
             connected = false;
+            CloseTerminalPaste(false);
             ClearFirstPassword();
             ClearSessionCredentials();
             AnswerPrompt(false);
@@ -691,7 +705,11 @@ namespace RouterFirmwareInstaller
                 if (readOnly) CopyOutput();
                 else CopyText(command.SelectedText);
             });
-            var paste = SshContextMenu.Add(menu, "粘贴", false, (sender, args) => PasteClipboardIntoCommand());
+            var paste = SshContextMenu.Add(menu, "粘贴", false, async (sender, args) =>
+            {
+                if (readOnly) await PasteClipboardIntoTerminalAsync();
+                else PasteClipboardIntoCommand();
+            });
             paste.InputGestureText = "Ctrl+V";
             MenuItem saveSelection = null;
             if (readOnly)
@@ -703,8 +721,12 @@ namespace RouterFirmwareInstaller
             {
                 copy.IsEnabled = readOnly ? editor.Document.TextLength != 0 : editor.SelectionLength != 0;
                 if (saveSelection != null) saveSelection.IsEnabled = editor.SelectionLength != 0;
-                try { paste.IsEnabled = Clipboard.ContainsText(); }
-                catch (ExternalException) { paste.IsEnabled = true; }
+                paste.IsEnabled = !readOnly || connected;
+                if (paste.IsEnabled)
+                {
+                    try { paste.IsEnabled = Clipboard.ContainsText(); }
+                    catch (ExternalException) { }
+                }
             };
             editor.TextArea.ContextMenu = menu;
         }
@@ -753,15 +775,20 @@ namespace RouterFirmwareInstaller
         {
             if (!connected || String.IsNullOrEmpty(args.Text) || args.Text.Any(Char.IsControl)) return;
             args.Handled = true;
+            if (terminalPastePanel.Visibility == Visibility.Visible)
+            {
+                terminalPasteDraft.SelectedText = args.Text;
+                terminalPasteDraft.Focus();
+                return;
+            }
             await SendTerminalInputAsync(args.Text);
         }
 
         private async void OutputKeyDown(object sender, KeyEventArgs args)
         {
-            if (args.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control)
+            if (terminalPastePanel.Visibility == Visibility.Visible && Keyboard.Modifiers == ModifierKeys.None)
             {
-                args.Handled = true;
-                if (!args.IsRepeat) PasteClipboardIntoCommand();
+                TerminalPasteKeyDown(sender, args);
                 return;
             }
             if (!connected) return;
@@ -809,7 +836,7 @@ namespace RouterFirmwareInstaller
             PasteCommandText(pasted);
         }
 
-        private void PasteClipboardIntoCommand()
+        private string ClipboardText()
         {
             try
             {
@@ -817,12 +844,95 @@ namespace RouterFirmwareInstaller
                 if (String.IsNullOrEmpty(text))
                 {
                     SetStatus("剪贴板中没有可粘贴的文本。", "Muted");
-                    return;
+                    return null;
                 }
-                PasteCommandText(text);
-                command.Focus();
+                return text;
             }
-            catch (ExternalException) { SetStatus("剪贴板正被占用，请再试一次。", "Error"); }
+            catch (ExternalException) { SetStatus("剪贴板正被占用，请再试一次。", "Error"); return null; }
+        }
+
+        private void PasteClipboardIntoCommand()
+        {
+            string text = ClipboardText();
+            if (text == null) return;
+            PasteCommandText(text);
+            command.Focus();
+        }
+
+        private async Task PasteClipboardIntoTerminalAsync()
+        {
+            if (!connected)
+            {
+                SetStatus("连接设备后即可在会话中粘贴。", "Muted");
+                return;
+            }
+            string text = ClipboardText();
+            if (text == null) return;
+            try
+            {
+                string normalized = SshScript.Normalize(text);
+                // A copied line often ends in a newline. Paste its text and leave Enter to the user.
+                string line = normalized.TrimEnd('\n');
+                if (line.Length == 0) return;
+                if (terminalPastePanel.Visibility == Visibility.Visible)
+                {
+                    terminalPasteDraft.SelectedText = normalized;
+                    terminalPasteDraft.Focus();
+                }
+                else if (SshSession.CanSendDirectInput(line))
+                {
+                    output.TextArea.Focus();
+                    await SendTerminalInputAsync(line);
+                }
+                else
+                {
+                    terminalPasteDraft.Text = normalized;
+                    terminalPasteDraft.CaretIndex = terminalPasteDraft.Text.Length;
+                    terminalPastePanel.Visibility = Visibility.Visible;
+                    terminalPasteDraft.Focus();
+                }
+            }
+            catch (FormatException error) { SetStatus(error.Message, "Error"); }
+        }
+
+        private async void TerminalPasteKeyDown(object sender, KeyEventArgs args)
+        {
+            if (Keyboard.Modifiers != ModifierKeys.None) return;
+            if (args.Key != Key.Enter && args.Key != Key.Escape) return;
+            args.Handled = true;
+            if (args.IsRepeat || sending) return;
+            if (args.Key == Key.Escape) CloseTerminalPaste(true);
+            else await SendTerminalPasteAsync();
+        }
+
+        private void CloseTerminalPaste(bool focusOutput)
+        {
+            terminalPastePanel.Visibility = Visibility.Collapsed;
+            terminalPasteDraft.Clear();
+            if (focusOutput) output.TextArea.Focus();
+        }
+
+        private async Task SendTerminalPasteAsync()
+        {
+            var active = session;
+            string text = terminalPasteDraft.Text;
+            if (!connected || active == null || sending || String.IsNullOrWhiteSpace(text)) return;
+            sending = true;
+            UpdateActions();
+            try
+            {
+                transcript.FollowLatest();
+                await active.SendCommandAsync(text);
+                if (Object.ReferenceEquals(active, session))
+                {
+                    if (terminalPasteDraft.Text == text) CloseTerminalPaste(true);
+                    if (InputSent != null) InputSent();
+                }
+            }
+            catch (IOException error) { if (Object.ReferenceEquals(active, session)) SetStatus(error.Message, "Error"); }
+            catch (InvalidOperationException error) { if (Object.ReferenceEquals(active, session)) SetStatus(error.Message, "Error"); }
+            catch (FormatException error) { SetStatus(error.Message, "Error"); }
+            finally { sending = false; UpdateActions(); }
         }
 
         private void PasteCommandText(string pasted)

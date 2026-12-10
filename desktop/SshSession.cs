@@ -461,7 +461,7 @@ namespace RouterFirmwareInstaller
         {
             if (pendingScript != null) throw new InvalidOperationException("正在发送上一段命令。可等待远端响应，或点击中断。");
             string command = SshScript.Normalize(text);
-            if (command.IndexOfAny(new[] { '\n', '\t' }) < 0 && Utf8.GetByteCount(command) <= DirectInputLimit)
+            if (CanSendDirectInput(command))
             {
                 await SendAsync(command + "\n");
                 return;
@@ -470,6 +470,11 @@ namespace RouterFirmwareInstaller
             pendingScript = script;
             try { await SendAsync(script.WireText); }
             catch { pendingScript = null; throw; }
+        }
+
+        internal static bool CanSendDirectInput(string text)
+        {
+            return text.IndexOf('\n') < 0 && text.IndexOf('\t') < 0 && Utf8.GetByteCount(text) <= DirectInputLimit;
         }
 
         public Task InterruptAsync()

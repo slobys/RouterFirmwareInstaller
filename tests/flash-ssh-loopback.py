@@ -68,8 +68,10 @@ def serve(client):
             ready = re.search(rb'ROUTER_SSH_READY_[0-9a-f]{32}', server.command)
             if ready:
                 channel.sendall(b'\r\n' + ready[0] + b'\r\nroot@fixture:~# ')
-                while channel.recv(4096):
-                    pass
+                while data := channel.recv(4096):
+                    with (root / 'terminal-input.log').open('ab') as log:
+                        log.write(data)
+                    channel.sendall(data)
             else:
                 frame = re.search(rb'RFI_FILE_[0-9a-f]{32}', server.command)
                 if frame:

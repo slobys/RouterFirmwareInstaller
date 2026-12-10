@@ -1,7 +1,8 @@
 # Windows PowerShell STA. For SSH coverage, start flash-ssh-loopback.py in a fresh fixture directory.
 param(
     [string]$Binary = (Join-Path $PSScriptRoot '../dist/RouterFirmwareInstaller.exe'),
-    [string]$SshFixture
+    [string]$SshFixture,
+    [switch]$TestTerminalPaste
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,6 +39,136 @@ function Connect-Terminal {
     if (!$terminal.Connected -or $terminal.View.FindName('Prompt').Visibility -eq 'Visible') {
         if ($script:connection.IsCompleted) { $null = $script:connection.GetAwaiter().GetResult() }
         throw "Expected SSH to connect with its saved password without a prompt. $($terminal.View.FindName('Output').Text)"
+    }
+}
+
+function Test-TerminalPaste {
+    Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class TerminalPasteInput
+{
+    [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
+}
+'@
+    $clipboard = [Windows.DataObject]::new()
+    $formats = @()
+    $original = [Windows.Clipboard]::GetDataObject()
+    if ($original) {
+        $formats = @($original.GetFormats($false))
+        foreach ($format in $formats) {
+            $data = $original.GetData($format, $false)
+            if ($null -eq $data) { throw "Cannot preserve clipboard format $format" }
+            $clipboard.SetData($format, $data, $false)
+        }
+    }
+    $sequence = 0
+    $inputLog = Join-Path (Resolve-Path -LiteralPath $SshFixture).Path 'terminal-input.log'
+    $previousContext = [Threading.SynchronizationContext]::Current
+    $output = $terminal.View.FindName('Output')
+    $draft = $terminal.View.FindName('Command')
+    $staged = $terminal.View.FindName('TerminalPasteDraft')
+    $panel = $terminal.View.FindName('TerminalPastePanel')
+    $menu = $output.TextArea.ContextMenu
+    function Press-TestKey($target, [Windows.Input.Key]$key) {
+        $source = [Windows.PresentationSource]::FromVisual($target)
+        $event = [Windows.Input.KeyEventArgs]::new([Windows.Input.Keyboard]::PrimaryDevice, $source, 0, $key)
+        $event.RoutedEvent = [Windows.Input.Keyboard]::PreviewKeyDownEvent
+        $target.RaiseEvent($event)
+        Pump
+    }
+    function Type-TestText($target, [string]$value, $routedEvent) {
+        $composition = [Windows.Input.TextComposition]::new([Windows.Input.InputManager]::Current, $target, $value)
+        $event = [Windows.Input.TextCompositionEventArgs]::new([Windows.Input.Keyboard]::PrimaryDevice, $composition)
+        $event.RoutedEvent = $routedEvent
+        $target.RaiseEvent($event)
+        Pump
+    }
+    function Paste-Menu {
+        $menu.PlacementTarget = $output.TextArea
+        $menu.IsOpen = $true
+        Pump
+        if (!$menu.Items[1].IsEnabled) { throw 'The live upper terminal paste menu is disabled' }
+        try { $menu.Items[1].RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent)) }
+        finally { $menu.IsOpen = $false }
+        Pump
+    }
+    try {
+        [Threading.SynchronizationContext]::SetSynchronizationContext([Windows.Threading.DispatcherSynchronizationContext]::new($window.Dispatcher))
+        Click ($window.FindName('SshButton'))
+        Pump
+        if (!$output.IsVisible) { throw 'The upper terminal is not visible' }
+        $pasteShortcut = $output.TextArea.InputBindings | Where-Object { $_.Key -eq 'V' -and $_.Modifiers -eq 'Control' }
+        if (!$pasteShortcut -or !$pasteShortcut.Command.CanExecute($null, $output.TextArea)) {
+            throw 'Ctrl+V does not have an active paste binding on the upper terminal'
+        }
+        $draft.Text = 'existing draft must remain'
+
+        Type-TestText $output.TextArea 'a' ([Windows.Input.TextCompositionManager]::PreviewTextInputEvent)
+        Wait-For { (Test-Path -LiteralPath $inputLog) -and [IO.File]::ReadAllText($inputLog) -ceq 'a' } 'Typing in the upper terminal did not reach the shell'
+        Press-TestKey $output.TextArea Enter
+        Wait-For { [IO.File]::ReadAllText($inputLog) -ceq "a`n" } 'Enter did not submit the text typed in the upper terminal'
+
+        [Windows.Clipboard]::SetText("printf menu`r`n")
+        $sequence = [TerminalPasteInput]::GetClipboardSequenceNumber()
+        Paste-Menu
+        Wait-For { [IO.File]::ReadAllText($inputLog) -eq "a`nprintf menu" } 'Menu paste should send text to the upper shell without Enter'
+        if ($draft.Text -ne 'existing draft must remain') { throw 'Upper menu paste edited the lower draft' }
+        Press-TestKey $output.TextArea Enter
+        Wait-For { [IO.File]::ReadAllText($inputLog) -eq "a`nprintf menu`n" } 'Enter did not submit the pasted line'
+
+        [Windows.Clipboard]::SetText('printf shortcut')
+        $sequence = [TerminalPasteInput]::GetClipboardSequenceNumber()
+        $pasteShortcut.Command.Execute($null, $output.TextArea)
+        Wait-For { [IO.File]::ReadAllText($inputLog) -eq "a`nprintf menu`nprintf shortcut" } 'Ctrl+V did not reach the live shell'
+        Press-TestKey $output.TextArea Enter
+        Wait-For { [IO.File]::ReadAllText($inputLog).EndsWith("printf shortcut`n") } 'Ctrl+V line was not submitted by Enter'
+        Write-Output 'Upper SSH typing, menu paste, shortcut and Enter passed.'
+
+        $draft.Clear()
+        Type-TestText $draft.TextArea 'b' ([Windows.Input.TextCompositionManager]::TextInputEvent)
+        if ($draft.Text -cne 'b' -or ![IO.File]::ReadAllText($inputLog).EndsWith("printf shortcut`n")) {
+            throw 'Typing in the lower editor did not stay local'
+        }
+        Press-TestKey $draft.TextArea Enter
+        Wait-For { [IO.File]::ReadAllText($inputLog).EndsWith("printf shortcut`nb`n") } 'Enter did not send the lower editor command'
+        Wait-For { $draft.Document.TextLength -eq 0 } "Lower editor retained its submitted text ($($draft.Document.TextLength) characters)"
+        Write-Output 'Lower SSH typing and Enter passed.'
+        [Windows.Clipboard]::SetText('printf editor')
+        $sequence = [TerminalPasteInput]::GetClipboardSequenceNumber()
+        [Windows.Input.ApplicationCommands]::Paste.Execute($null, $draft.TextArea)
+        if ($draft.Text -ne 'printf editor' -or ![IO.File]::ReadAllText($inputLog).EndsWith("b`n")) {
+            throw 'Ctrl+V in the lower editor did not stay local'
+        }
+        Click ($terminal.View.FindName('Send'))
+        Wait-For { [IO.File]::ReadAllText($inputLog).EndsWith("b`nprintf editor`n") } 'The execute button did not send the lower editor command'
+        Wait-For { $draft.Document.TextLength -eq 0 } 'The execute button did not clear the submitted lower editor text'
+        $draft.Text = 'existing draft must remain'
+
+        $before = [IO.File]::ReadAllText($inputLog)
+        [Windows.Clipboard]::SetText("printf first`r`nprintf second")
+        $sequence = [TerminalPasteInput]::GetClipboardSequenceNumber()
+        $pasteShortcut.Command.Execute($null, $output.TextArea)
+        Wait-For { $panel.IsVisible -and $staged.Text.Replace("`r`n", "`n") -eq "printf first`nprintf second" } 'Multiline paste must appear in the upper panel'
+        if ([IO.File]::ReadAllText($inputLog) -ne $before) { throw 'Multiline paste sent text before confirmation' }
+        Press-TestKey $staged Escape
+        if ($panel.IsVisible -or [IO.File]::ReadAllText($inputLog) -ne $before) { throw 'Escape sent or retained the staged paste' }
+        Paste-Menu
+        if (!$panel.IsVisible) { throw 'Multiline menu paste did not show a preview' }
+        Press-TestKey $staged Enter
+        Wait-For { !$panel.IsVisible -and [IO.File]::ReadAllText($inputLog).Substring($before.Length).StartsWith('__rfi_') } 'Enter did not submit the multiline paste through SSH'
+        if ($draft.Text -ne 'existing draft must remain') { throw 'Upper terminal paste changed the lower draft' }
+        Write-Output 'Both SSH inputs passed Windows typing, clipboard paste, and explicit execution. Multiline confirmation and cancellation passed.'
+    }
+    finally {
+        [Threading.SynchronizationContext]::SetSynchronizationContext($previousContext)
+        if ($sequence -ne 0 -and [TerminalPasteInput]::GetClipboardSequenceNumber() -eq $sequence) {
+            try {
+                if ($formats.Count) { [Windows.Clipboard]::SetDataObject($clipboard, $true) }
+                else { [Windows.Clipboard]::Clear() }
+            }
+            catch { Write-Warning "Clipboard restore failed: $_" }
+        }
     }
 }
 
@@ -159,6 +290,7 @@ try {
             $null = New-Item -ItemType File -Path (Join-Path $SshFixture $name)
         }
         Connect-Terminal
+        if ($TestTerminalPaste) { Test-TerminalPaste }
         $directory = $terminal.View.FindName('WorkingDirectory')
         Wait-For { $directory.Text -eq '/fixture' } 'The 9.5-second system sample did not populate the current directory' 19
         $null = New-Item -ItemType File -Path (Join-Path $SshFixture 'fail-monitor')
