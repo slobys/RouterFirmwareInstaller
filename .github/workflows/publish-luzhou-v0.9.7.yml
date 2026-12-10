@@ -1,0 +1,112 @@
+name: Publish Luzhou v0.9.7
+
+on:
+  schedule:
+    # UTC. Start a runner five minutes before 12:00 in Asia/Shanghai.
+    - cron: '55 3 23 12 *'
+    - cron: '0,13,33,53 4 23 12 *'
+    - cron: '13 5-15 23 12 *'
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Verify the draft and its attachments without publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: luzhou-v0.9.7
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'slobys/RouterFirmwareInstaller'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERIFY_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_only }}
+      TAG: v0.9.7
+      RELEASE_ID: '476069393'
+      SOURCE_SHA: 14f2fa44a75b60a10e586eff54eb00014653b676
+      EXE_SHA: 76d34f60e8dee422483584ea7ae8460e4dd6beb907aa2ac3ba41a1f158c56707
+      CHECKSUM_SHA: 49e57932618ade017f651aa908f48eae0f317beafd370b758f1927ddc226fbec
+      PUBLISH_AFTER: '2026-12-23T04:00:00Z'
+      PUBLISH_UNTIL: '2026-12-24T04:00:00Z'
+    steps:
+      - name: Verify, publish when due, and check public downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+
+          read_release() {
+            gh api "$endpoint" | jq -e --arg tag "$TAG" --arg target "$SOURCE_SHA" \
+              --arg exe "sha256:$EXE_SHA" --arg checksum "sha256:$CHECKSUM_SHA" '
+              select(.tag_name == $tag and .target_commitish == $target and .prerelease == false)
+              | select((.assets | length) == 2)
+              | select(any(.assets[]; .name == "RouterFirmwareInstaller.exe" and .digest == $exe and .state == "uploaded"))
+              | select(any(.assets[]; .name == "SHA256SUMS.txt" and .digest == $checksum and .state == "uploaded"))
+            '
+          }
+
+          verify_tag() {
+            local actual
+            actual=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+            test "$actual" = "$SOURCE_SHA"
+          }
+
+          release=$(read_release)
+          if [[ "$VERIFY_ONLY" == true ]]; then
+            jq -e '.draft == true and .published_at == null' <<<"$release" >/dev/null
+            echo "Verified draft $RELEASE_ID, source $SOURCE_SHA and both uploaded SHA-256 digests."
+            exit 0
+          fi
+
+          if jq -e '.draft == true' <<<"$release" >/dev/null; then
+            start=$(date -ud "$PUBLISH_AFTER" +%s)
+            deadline=$(date -ud "$PUBLISH_UNTIL" +%s)
+            now=$(date -u +%s)
+            if (( now < start - 600 || now >= deadline )); then
+              echo "::error::Draft $RELEASE_ID is still unpublished and this run is outside the release window."
+              exit 1
+            fi
+            if (( now < start )); then
+              sleep "$(( start - now ))"
+            fi
+
+            refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG")
+            if jq -e --arg ref "refs/tags/$TAG" 'any(.[]; .ref == $ref)' <<<"$refs" >/dev/null; then
+              verify_tag
+            fi
+            release=$(read_release)
+            if jq -e '.draft == true' <<<"$release" >/dev/null; then
+              gh api --method PATCH "$endpoint" -F draft=false -f make_latest=true \
+                --jq '.html_url'
+            fi
+          fi
+
+          release=$(read_release)
+          jq -e '.draft == false and .published_at != null' <<<"$release" >/dev/null
+          for attempt in {1..12}; do
+            if verify_tag && latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .id) && [[ "$latest" == "$RELEASE_ID" ]]; then
+              break
+            fi
+            if [[ "$attempt" == 12 ]]; then
+              echo "::error::Release $RELEASE_ID is public but its tag or Latest pointer has not been verified."
+              exit 1
+            fi
+            sleep 5
+          done
+
+          cd "$(mktemp -d)"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/latest/download"
+          for asset in RouterFirmwareInstaller.exe SHA256SUMS.txt; do
+            curl --disable --fail --silent --show-error --location --retry 5 --retry-all-errors \
+              --retry-delay 3 --max-time 30 --output "$asset" "$base/$asset"
+          done
+          printf '%s  %s\n' "$EXE_SHA" RouterFirmwareInstaller.exe "$CHECKSUM_SHA" SHA256SUMS.txt | sha256sum -c -
+          sha256sum -c SHA256SUMS.txt
+          echo "Verified release $RELEASE_ID as Latest, with the approved tag and both anonymous downloads."
