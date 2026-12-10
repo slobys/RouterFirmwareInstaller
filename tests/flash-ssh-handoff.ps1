@@ -16,8 +16,8 @@ function Pump {
     [Windows.Threading.Dispatcher]::PushFrame($frame)
 }
 
-function Wait-For([scriptblock]$condition, [string]$description) {
-    $deadline = [DateTime]::UtcNow.AddSeconds(12)
+function Wait-For([scriptblock]$condition, [string]$description, [int]$timeout = 12) {
+    $deadline = [DateTime]::UtcNow.AddSeconds($timeout)
     while (!(& $condition)) {
         if ([DateTime]::UtcNow -gt $deadline) { throw $description }
         Pump
@@ -36,8 +36,8 @@ function Connect-Terminal {
     Wait-For { $script:connection -and ($terminal.Connected -or $script:connection.IsCompleted -or
         $terminal.View.FindName('Prompt').IsVisible) } 'SSH connection timed out'
     if (!$terminal.Connected -or $terminal.View.FindName('Prompt').Visibility -eq 'Visible') {
-        if ($script:connection.IsCompleted) { $script:connection.GetAwaiter().GetResult() }
-        throw 'Expected SSH to connect with its saved password without a prompt'
+        if ($script:connection.IsCompleted) { $null = $script:connection.GetAwaiter().GetResult() }
+        throw "Expected SSH to connect with its saved password without a prompt. $($terminal.View.FindName('Output').Text)"
     }
 }
 
@@ -155,7 +155,29 @@ try {
         $list = $view.FindName('Devices')
         $list.SelectedItem = $list.Items | Where-Object Address -eq $testHost | Select-Object -First 1
         $terminal = $list.SelectedItem.Terminal
+        foreach ($name in @('drop-next-connection', 'slow-monitor', 'delay-keepalive')) {
+            $null = New-Item -ItemType File -Path (Join-Path $SshFixture $name)
+        }
         Connect-Terminal
+        $directory = $terminal.View.FindName('WorkingDirectory')
+        Wait-For { $directory.Text -eq '/fixture' } 'The 9.5-second system sample did not populate the current directory' 19
+        $null = New-Item -ItemType File -Path (Join-Path $SshFixture 'fail-monitor')
+        Wait-For { [string]$directory.ToolTip -like '*Fixture sample unavailable*' } 'Missing diagnostic for the failed system sample' 18
+        if ($directory.Text -ne '/fixture') { throw 'A failed sample cleared the last known working directory' }
+        $workspace = $installerType.GetField('ssh', $flags).GetValue($installer)
+        $monitor = $workspace.GetType().GetField('systemMonitor', $flags).GetValue($workspace)
+        $monitor.GetType().GetField('timer', $flags).GetValue($monitor).Stop()
+
+        $null = New-Item -ItemType File -Path (Join-Path $SshFixture 'drop-next-connection')
+        $listing = $terminal.Files().ListAsync('/fixture', [Threading.CancellationToken]::None)
+        Wait-For { $listing.IsCompleted } 'The file list did not finish after its first connection was dropped'
+        $page = $listing.GetAwaiter().GetResult()
+        if ($page.Path -ne '/fixture' -or $page.Entries[0].Name -ne 'example.txt') { throw 'Unexpected file list' }
+
+        Wait-For { Test-Path -LiteralPath (Join-Path $SshFixture 'keepalive-end') } 'The delayed keepalive response was not seen' 24
+        if (!$terminal.Connected) { throw 'The terminal dropped while a keepalive response was delayed' }
+        Remove-Item -LiteralPath (Join-Path $SshFixture 'delay-keepalive')
+        Write-Output 'Pre-login retry, delayed monitor, retained directory, file retry and delayed keepalive passed.'
         $maintenance = $terminal.Files().GetType().GetMethod('RunMaintenanceAsync', $flags)
         $cancel = [Threading.CancellationToken]::None
         $remote = $maintenance.Invoke($terminal.Files(), @('true', $cancel, [string[]]@()))

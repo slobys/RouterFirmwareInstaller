@@ -206,22 +206,17 @@ namespace RouterFirmwareInstaller
                 "if [ -r /proc/meminfo ]; then while IFS= read -r line; do case \"$line\" in " +
                 "MemTotal:*|MemAvailable:*|MemFree:*|Buffers:*|Cached:*|SReclaimable:*|Shmem:*|SwapTotal:*|SwapFree:*) " +
                 "printf '%s\\n' \"$line\";; esac; done < /proc/meminfo; fi; true";
-            using (var content = new MemoryStream())
-            using (var ssh = new SshSession(target, directory, sessionHostKeys))
+            var arguments = shell == null ? new string[0] : new[] { shell.Pid, shell.StartTime };
+            byte[] payload = await ReadOutputAsync(Command(readDirectory + readResources, arguments), 8192, cancellation);
+            int delimiter = Array.IndexOf(payload, (byte)0);
+            if (delimiter < 0) throw new IOException("远端返回的系统信息格式无效。");
+            string workingDirectory = null;
+            if (delimiter > 0 && payload[0] == '/')
             {
-                var arguments = shell == null ? new string[0] : new[] { shell.Pid, shell.StartTime };
-                await ssh.RunFileAsync(Command(readDirectory + readResources, arguments), null, content, 8192, null, prompt, cancellation);
-                byte[] payload = content.ToArray();
-                int delimiter = Array.IndexOf(payload, (byte)0);
-                if (delimiter < 0) throw new IOException("远端返回的系统信息格式无效。");
-                string workingDirectory = null;
-                if (delimiter > 0 && payload[0] == '/')
-                {
-                    try { workingDirectory = new UTF8Encoding(false, true).GetString(payload, 0, delimiter); }
-                    catch (DecoderFallbackException) { }
-                }
-                return SshSystemSample.Parse(Encoding.ASCII.GetString(payload, delimiter + 1, payload.Length - delimiter - 1), workingDirectory);
+                try { workingDirectory = new UTF8Encoding(false, true).GetString(payload, 0, delimiter); }
+                catch (DecoderFallbackException) { }
             }
+            return SshSystemSample.Parse(Encoding.ASCII.GetString(payload, delimiter + 1, payload.Length - delimiter - 1), workingDirectory);
         }
 
         private async Task<SshRemoteDirectory> ListDirectoryAsync(string remotePath, string enter, CancellationToken cancellation, params string[] args)
@@ -236,12 +231,28 @@ namespace RouterFirmwareInstaller
                 "if [ -L \"./$f\" ]; then kind=$kind:l; fi; " +
                 "meta=$(stat -c '%s\t%Y\t%A\t%u\t%g\t%U\t%G' \"./$f\" 2>/dev/null) || meta=; " +
                 "printf '%s\\000%s\\000%s\\000' \"$f\" \"$kind\" \"$meta\"; done";
-            using (var content = new MemoryStream())
-            using (var ssh = new SshSession(target, directory, sessionHostKeys))
+            byte[] payload = await ReadOutputAsync(Command(listing, new[] { remotePath }.Concat(args).ToArray()), 8 * 1024 * 1024, cancellation);
+            return ParseListing(payload);
+        }
+
+        private async Task<byte[]> ReadOutputAsync(string command, long limit, CancellationToken cancellation)
+        {
+            for (int attempt = 0; ; attempt++)
             {
-                await ssh.RunFileAsync(Command(listing, new[] { remotePath }.Concat(args).ToArray()),
-                    null, content, 8 * 1024 * 1024, null, prompt, cancellation);
-                return ParseListing(content.ToArray());
+                try
+                {
+                    using (var content = new MemoryStream())
+                    using (var ssh = new SshSession(target, directory, sessionHostKeys))
+                    {
+                        await ssh.RunFileAsync(command, null, content, limit, null, prompt, cancellation);
+                        return content.ToArray();
+                    }
+                }
+                catch (SshTransientConnectionException)
+                {
+                    if (attempt != 0) throw;
+                }
+                await Task.Delay(600, cancellation);
             }
         }
 

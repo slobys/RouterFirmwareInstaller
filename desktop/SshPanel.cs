@@ -369,6 +369,13 @@ namespace RouterFirmwareInstaller
             label.ToolTip = path == null ? null : display;
         }
 
+        public void ShowWorkingDirectoryFailure(string message)
+        {
+            var label = Get<TextBlock>("WorkingDirectory");
+            if (workingDirectory == null) label.Text = "暂未读取";
+            label.ToolTip = (workingDirectory == null ? "" : "保留上次读取的目录。\n") + message;
+        }
+
         public async Task ConnectAsync()
         {
             if (session != null || closed) return;
@@ -395,21 +402,38 @@ namespace RouterFirmwareInstaller
             bool shellOpened = false;
             try
             {
-                session = new SshSession(activeTarget, settingsDirectory) { PreserveAnsiColors = true };
-                UpdateActions();
-                int result = await session.RunAsync(PromptAsync, text => { if (!closed) transcript.Append(text, true); },
-                    Diagnostic, () =>
+                int result;
+                for (int attempt = 0; ; attempt++)
+                {
+                    session = new SshSession(activeTarget, settingsDirectory) { PreserveAnsiColors = true };
+                    UpdateActions();
+                    bool promptedForLogin = false;
+                    result = await session.RunAsync((question, cancellation) =>
+                    {
+                        promptedForLogin = true;
+                        return PromptAsync(question, cancellation);
+                    }, text => { if (!closed) transcript.Append(text, true); }, Diagnostic, () =>
                     {
                         TerminalReady();
                         shellOpened = connected;
                     });
+                    if (attempt != 0 || result != 255 || shellOpened || promptedForLogin || userStopped || closed ||
+                        !SshSession.IsTransientConnectionFailure(diagnosticTail)) break;
+
+                    ShowConnectionEvent("SSH 握手中断，正在重试…", "Muted");
+                    await Task.Delay(600);
+                    if (userStopped || closed) break;
+                    session.Dispose();
+                    diagnosticTail = "";
+                }
                 if (userStopped) ShowConnectionEvent(shellOpened ? "SSH 已断开。" : "已取消 SSH 连接。", "Muted");
                 else if (connected)
                     ShowConnectionEvent(result == 0 ? "SSH 会话已结束。" : "SSH 连接已断开。可点击「连接」重试。",
                         result == 0 ? "Muted" : "Error");
                 else ShowConnectionEvent(credentialsRejected ? "SSH 认证未通过。" + CredentialHint() :
                     result == 0 ? "连接失败。远端会话在就绪前已结束。" :
-                    "连接失败。请检查管理地址、端口和网络，详情见输出。", "Error");
+                    String.IsNullOrWhiteSpace(diagnosticTail) ? "SSH 尚未就绪，连接已结束（退出码 " + result + "）。" :
+                    "SSH 未能建立连接，失败详情见会话输出。", "Error");
             }
             catch (Win32Exception error) { ShowConnectionEvent("无法启动 SSH 客户端。" + error.Message, "Error"); }
             catch (IOException error) { ShowConnectionEvent(error.Message, "Error"); }
@@ -448,7 +472,7 @@ namespace RouterFirmwareInstaller
         {
             string message = diagnosticTail + text;
             if (message.IndexOf("Permission denied", StringComparison.OrdinalIgnoreCase) >= 0) credentialsRejected = true;
-            diagnosticTail = message.Substring(Math.Max(0, message.Length - 64));
+            diagnosticTail = message.Substring(Math.Max(0, message.Length - 512));
             if (!closed) transcript.Append(text, false);
         }
 

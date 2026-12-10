@@ -103,9 +103,9 @@ namespace RouterFirmwareInstaller
         public SshSystemMonitor(FrameworkElement view)
         {
             this.view = view;
-            timer = new DispatcherTimer(DispatcherPriority.Background, view.Dispatcher) { Interval = TimeSpan.FromSeconds(5) };
+            timer = new DispatcherTimer(DispatcherPriority.Background, view.Dispatcher) { Interval = TimeSpan.FromSeconds(12) };
             timer.Tick += async (sender, args) => await RefreshAsync();
-            inputRefresh = new DispatcherTimer(DispatcherPriority.Background, view.Dispatcher) { Interval = TimeSpan.FromMilliseconds(250) };
+            inputRefresh = new DispatcherTimer(DispatcherPriority.Background, view.Dispatcher) { Interval = TimeSpan.FromMilliseconds(800) };
             inputRefresh.Tick += async (sender, args) =>
             {
                 if (activeRead != null) return;
@@ -145,7 +145,7 @@ namespace RouterFirmwareInstaller
             if (target == null || activeRead != null) return;
             var remote = target.Files();
             if (remote == null) return;
-            using (var request = new CancellationTokenSource(TimeSpan.FromSeconds(8)))
+            using (var request = new CancellationTokenSource(TimeSpan.FromSeconds(SshSession.ConnectTimeoutSeconds + 10)))
             {
                 activeRead = request;
                 try
@@ -162,9 +162,8 @@ namespace RouterFirmwareInstaller
                         problem is InvalidOperationException || problem is UnauthorizedAccessException)) throw;
                     if (activeRead == request)
                     {
-                        Show(null, null);
-                        target.ShowWorkingDirectory(null);
-                        previous = null;
+                        target.ShowWorkingDirectoryFailure(problem is OperationCanceledException
+                            ? "SSH 读取超时。下次采样会重试。" : problem.Message);
                     }
                 }
                 finally { if (activeRead == request) activeRead = null; }

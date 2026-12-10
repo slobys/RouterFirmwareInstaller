@@ -77,8 +77,14 @@ namespace RouterFirmwareInstaller
         }
     }
 
+    internal sealed class SshTransientConnectionException : IOException
+    {
+        public SshTransientConnectionException(string message) : base(message) { }
+    }
+
     internal sealed class SshSession : IDisposable
     {
+        internal const int ConnectTimeoutSeconds = 15;
         private const string PipeEnvironment = "ROUTER_FIRMWARE_SSH_PIPE";
         private const int DirectInputLimit = 512;
         private const string CommonOptions = "-F none -o GlobalKnownHostsFile=none -o UpdateHostKeys=no -o CheckHostIP=no";
@@ -165,10 +171,10 @@ namespace RouterFirmwareInstaller
                 "if [ -n \"$start\" ]; then printf '\\n%s %s %s\\n' '" + marker + "' \"$$\" \"$start\"; " +
                 "else printf '\\n%s\\n' '" + marker + "'; fi; " + InteractiveShell();
             return RunProcessAsync(CreateConnection(command, false), prompt, child =>
-                Task.WhenAll(ReadTerminalAsync(child.StandardOutput, output, () =>
+                Task.WhenAll(TransferSafeAsync(() => ReadTerminalAsync(child.StandardOutput, output, () =>
                 {
                     if (!stop.IsCancellationRequested) ready();
-                }), ReadPlainAsync(child.StandardError, diagnostic)), CancellationToken.None);
+                })), TransferSafeAsync(() => ReadDiagnosticsAsync(child.StandardError, diagnostic))), CancellationToken.None);
         }
 
         private string InteractiveShell()
@@ -214,11 +220,10 @@ namespace RouterFirmwareInstaller
             string mode = files ? " -T -o NumberOfPasswordPrompts=1" : " -tt -o NumberOfPasswordPrompts=3";
             // Only the opening connection may accept a new key. Its file channels require that same key.
             string trust = " -o UserKnownHostsFile=" + SessionHostKeys + " -o StrictHostKeyChecking=" + (ownsHostKeys ? "accept-new" : "yes");
-            string keepAliveInterval = files ? "15" : "5";
             var info = StartInfo("ssh.exe", CommonOptions + trust +
                 mode + " -e none -o ClearAllForwardings=yes -o ForwardAgent=no" +
-                " -o ConnectTimeout=10 -o ServerAliveInterval=" + keepAliveInterval + " -o ServerAliveCountMax=2" +
-                " -o KbdInteractiveAuthentication=no -o LogLevel=ERROR " +
+                " -o ConnectTimeout=" + ConnectTimeoutSeconds + " -o ServerAliveInterval=15 -o ServerAliveCountMax=3" +
+                " -o KbdInteractiveAuthentication=no -o LogLevel=INFO " +
                 authentication + " -p " + target.Port + " -l " + target.User + " -- " + target.Host + " " + Quote(command),
                 directory);
             info.EnvironmentVariables["SSH_ASKPASS"] = MaterializeAskpass(directory);
@@ -297,15 +302,29 @@ namespace RouterFirmwareInstaller
                             if (++skipped > 65536) throw new IOException("远端启动输出过长，无法接收文件数据。");
                         }
                     }
-                }), ReadPlainAsync(child.StandardError, text =>
+                }), ReadDiagnosticsAsync(child.StandardError, text =>
                 {
                     if (errors.Length < 1200) errors.Append(text);
                 })), cancellation);
             if (result != 0 || !gotFrame)
             {
                 string detail = errors.ToString().Trim();
-                throw new IOException(detail.Length > 0 ? detail : "远端文件操作失败，请检查连接、文件路径和权限。");
+                string message = detail.Length > 0 ? detail : "远端文件操作失败（SSH 退出码 " + result + "）。";
+                if (!gotFrame && result == 255 && IsTransientConnectionFailure(detail))
+                    throw new SshTransientConnectionException(message);
+                throw new IOException(message);
             }
+        }
+
+        internal static bool IsTransientConnectionFailure(string diagnostic)
+        {
+            if (String.IsNullOrWhiteSpace(diagnostic)) return true;
+            string detail = diagnostic.ToLowerInvariant();
+            if (detail.Contains("host key") || detail.Contains("permission denied")) return false;
+            return detail.Contains("kex_exchange_identification:") || detail.Contains("banner exchange:") ||
+                detail.Contains("connection closed") || detail.Contains("connection reset") ||
+                detail.Contains("connection timed out") || detail.Contains("operation timed out") ||
+                detail.Contains("connection refused") || detail.Contains("broken pipe");
         }
 
         private async Task TransferSafeAsync(Func<Task> transfer)
@@ -401,12 +420,18 @@ namespace RouterFirmwareInstaller
             if (beforeShell != null) output(beforeShell.ToString());
         }
 
-        private static async Task ReadPlainAsync(StreamReader reader, Action<string> output)
+        private static async Task ReadDiagnosticsAsync(StreamReader reader, Action<string> output)
         {
             var filter = new SshText();
-            var chars = new char[2048];
-            int count;
-            while ((count = await reader.ReadAsync(chars, 0, chars.Length)) > 0) output(filter.Clean(chars, count));
+            string line;
+            while ((line = await reader.ReadLineAsync()) != null)
+            {
+                // OpenSSH announces the first key written to the disposable session file.
+                if (line.StartsWith("Warning: Permanently added ", StringComparison.Ordinal) &&
+                    line.EndsWith(" to the list of known hosts.", StringComparison.Ordinal)) continue;
+                var chars = line.ToCharArray();
+                output(filter.Clean(chars, chars.Length) + "\n");
+            }
         }
 
         public async Task SendAsync(string text)

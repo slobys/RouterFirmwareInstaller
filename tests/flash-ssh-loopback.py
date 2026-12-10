@@ -4,6 +4,7 @@ import re
 import socket
 import sys
 import threading
+import time
 from pathlib import Path
 
 import paramiko
@@ -39,8 +40,22 @@ class Server(paramiko.ServerInterface):
         self.exec.set()
         return True
 
+    def check_global_request(self, kind, message):
+        if kind == 'keepalive@openssh.com' and (root / 'delay-keepalive').exists():
+            (root / 'keepalive-start').touch()
+            time.sleep(17)
+            (root / 'keepalive-end').touch()
+        return False
+
 
 def serve(client):
+    try:
+        (root / 'drop-next-connection').unlink()
+    except FileNotFoundError:
+        pass
+    else:
+        client.close()
+        return
     generation = 1 if (root / 'rotate').exists() else 0
     with paramiko.Transport(client) as transport:
         transport.add_server_key(keys[generation])
@@ -60,7 +75,24 @@ def serve(client):
                 if frame:
                     while channel.recv(4096):
                         pass
-                    channel.sendall(frame[0] + b'\nFILE_OK\n')
+                    if b'/proc/uptime' in server.command:
+                        if (root / 'fail-monitor').exists():
+                            channel.sendall_stderr(b'Fixture sample unavailable\n')
+                            channel.send_exit_status(1)
+                            channel.close()
+                            return
+                        try:
+                            (root / 'slow-monitor').unlink()
+                        except FileNotFoundError:
+                            pass
+                        else:
+                            time.sleep(9.5)
+                        payload = b'/fixture\x00uptime 120.0 90.0\nload 0.1 0.2 0.3\n'
+                    elif b'for f in .[!.]*' in server.command:
+                        payload = b'/fixture\x00example.txt\x00f\x0012\t123\t-rw-r--r--\t0\t0\troot\troot\x00'
+                    else:
+                        payload = b'FILE_OK\n'
+                    channel.sendall(frame[0] + b'\n' + payload)
             channel.send_exit_status(0)
             channel.close()
         except (EOFError, OSError, paramiko.SSHException):
