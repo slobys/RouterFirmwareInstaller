@@ -118,7 +118,7 @@ namespace RouterFirmwareInstaller
         internal static void Write(MediaDisk expected, FileStream image, string digest, Action<string, int> progress)
         {
             var disk = expected.Recheck();
-            if (image.Length > disk.Size) throw new IOException("目标介质容量小于解压后的镜像。");
+            RawMedia.CheckLength(image.Length, disk.Size);
             using (var physical = Open(disk.Path, ReadWrite, 0x80000000))
             {
                 byte[] number = Query(physical, StorageNumber, null, 12, 12);
@@ -154,11 +154,14 @@ namespace RouterFirmwareInstaller
                         Control(volume, VolumeDismount, "无法卸载目标介质上的卷。");
                     using (var target = new FileStream(physical, FileAccess.ReadWrite, disk.Sector, false))
                     {
-                        RawMedia.WriteAndVerify(image, target, disk.Size, digest, () =>
+                        Action flush = () =>
                         {
                             target.Flush();
                             if (!FlushFileBuffers(physical)) throw new Win32Exception();
-                        }, progress);
+                        };
+                        progress("clear", 0);
+                        RawMedia.ClearPartitionMetadata(target, disk.Size, flush);
+                        RawMedia.WriteAndVerify(image, target, disk.Size, digest, flush, progress);
                         Release(locked);
                         uint ignored;
                         if (!DeviceIoControl(physical, DiskUpdate, null, 0, null, 0, out ignored, IntPtr.Zero))

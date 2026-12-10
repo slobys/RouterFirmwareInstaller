@@ -6,10 +6,11 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
-using System.Runtime.InteropServices;
+using System.Security;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -20,10 +21,11 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 
-[assembly: AssemblyTitle("软路由固件安装器")]
-[assembly: AssemblyDescription("OpenWrt / iStoreOS / ImmortalWrt 启动介质制作")]
-[assembly: AssemblyVersion("0.5.7.0")]
-[assembly: AssemblyFileVersion("0.5.7.0")]
+[assembly: AssemblyTitle("路舟")]
+[assembly: AssemblyProduct("路舟")]
+[assembly: AssemblyDescription("固件制作与 SSH 设备管理")]
+[assembly: AssemblyVersion("0.9.7.0")]
+[assembly: AssemblyFileVersion("0.9.7.0")]
 
 namespace RouterFirmwareInstaller
 {
@@ -33,6 +35,7 @@ namespace RouterFirmwareInstaller
         private static int Main(string[] args)
         {
             if (args.Length == 2 && args[0] == "--write-media") return MediaWorker.Run(args[1]);
+            if (args.Length == 5 && args[0] == "--apply-update") return InstallerUpdates.Apply(args);
             AppContext.SetSwitch("Switch.System.Windows.DoNotScaleForDpiChanges", false);
             AppContext.SetSwitch("Switch.System.Windows.DoNotUsePresentationDpiCapabilityTier2OrGreater", false);
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
@@ -45,7 +48,7 @@ namespace RouterFirmwareInstaller
             }
             catch (Exception error)
             {
-                MessageBox.Show(error.Message, "无法启动软路由固件安装器", MessageBoxButton.OK, MessageBoxImage.Error);
+                InstallerDialog.ReportFatal("无法启动路舟", error.Message);
                 return 1;
             }
         }
@@ -56,6 +59,11 @@ namespace RouterFirmwareInstaller
         private static readonly string[] CommonIstore = { "r4s", "x86_64", "rpi5", "r4s-1g", "r6s" };
         private readonly FirmwareCatalog catalog;
         private readonly FirmwareFiles files;
+        private readonly InstallerLayout layout;
+        private readonly InstallerTheme theme;
+        private readonly InstallerUpdates updates = new InstallerUpdates();
+        private readonly string settingsDirectory;
+        private readonly SshWorkspaceStore workspaceStore;
         private readonly TextBox search;
         private readonly ListBox devices;
         private readonly ListBox images;
@@ -83,16 +91,32 @@ namespace RouterFirmwareInstaller
         private bool updating;
         private int percentage;
         private RadioButton alternateTab;
+        private SshWorkspace ssh;
+        private bool closingSsh;
+        private bool checkingUpdates;
+        private bool startupCheckStarted;
+        private bool installingUpdate;
+        private string writtenSshAddress;
+        private string writtenSshName;
+        private SecureString writtenSshPassword;
 
         public Window Window { get; private set; }
 
-        public InstallerWindow(FirmwareCatalog catalog, FirmwareFiles files)
+        public InstallerWindow(FirmwareCatalog catalog, FirmwareFiles files) : this(catalog, files, null) { }
+
+        internal InstallerWindow(FirmwareCatalog catalog, FirmwareFiles files, string settingsDirectory)
         {
             this.catalog = catalog;
             this.files = files;
-            using (var layout = OpenResource("InstallerLayout")) Window = (Window)XamlReader.Load(layout);
-            Window.Resources["UiTypeface"] = new FontFamily(new Uri("pack://application:,,,/"),
-                "Microsoft YaHei, Microsoft YaHei UI, /RouterFirmwareInstaller;component/fonts/#Router Firmware Sans, Segoe UI");
+            this.settingsDirectory = settingsDirectory;
+            layout = new InstallerLayout(settingsDirectory);
+            workspaceStore = new SshWorkspaceStore(settingsDirectory);
+            layout.ApplyImported(workspaceStore.Data);
+            using (var windowMarkup = OpenResource("InstallerLayout")) Window = (Window)XamlReader.Load(windowMarkup);
+            theme = new InstallerTheme(Window.Resources);
+            theme.Apply(layout.Theme);
+            layout.Terminal.Apply(Window, theme.IsDark);
+            UiTypography.SetFontResources(Window, layout);
             using (var logo = OpenResource("InstallerLogo"))
             {
                 var mark = BitmapFrame.Create(logo, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
@@ -125,7 +149,8 @@ namespace RouterFirmwareInstaller
 
         private FirmwareSource Source { get { return (FirmwareSource)sourceTabs.First(tab => tab.IsChecked == true).Tag; } }
         private FirmwareDevice Device { get { var row = devices.SelectedItem as DeviceRow; return row == null ? null : row.Device; } }
-        private FirmwareImage Image { get { var row = images.SelectedItem as ImageRow; return row == null ? null : row.Image; } }
+        private ImageRow SelectedImage { get { return images.SelectedItem as ImageRow; } }
+        private FirmwareImage Image { get { var row = SelectedImage; return row == null ? null : row.Image; } }
         private bool Busy { get { return request != null || writing || ejecting; } }
         private string Boot { get { return Get<RadioButton>("UefiOption").IsChecked == true ? "uefi" :
             Get<RadioButton>("BiosOption").IsChecked == true ? "bios" : ""; } }
@@ -141,33 +166,59 @@ namespace RouterFirmwareInstaller
             Window.SourceInitialized += (sender, args) =>
             {
                 var handle = new WindowInteropHelper(Window).Handle;
-                int darkMode = 0;
-                DwmSetWindowAttribute(handle, 20, ref darkMode, sizeof(int));
+                InstallerTheme.ApplyCaption(Window, Window);
+                layout.Restore(handle);
+            };
+            Window.Loaded += async (sender, args) =>
+            {
+                if (layout.ShowSsh && ssh == null) OpenSsh(null);
+                if (settingsDirectory != null || startupCheckStarted) return;
+                startupCheckStarted = true;
+                await CheckForUpdatesAsync(Window, null);
             };
             Get<Grid>("LayoutRoot").SizeChanged += (sender, args) =>
             {
                 var grid = (ColumnDefinition)Window.FindName("CatalogColumn");
-                grid.Width = new GridLength(args.NewSize.Width < 1040 ? 290 : 350);
+                grid.Width = new GridLength(Math.Max(274, Math.Min(322, Math.Round(args.NewSize.Width * 0.285))));
             };
             Window.PreviewKeyDown += (sender, args) =>
             {
-                if (args.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && !Busy)
+                if (args.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && !Busy &&
+                    Get<ContentControl>("SshWorkspace").Visibility != Visibility.Visible)
                 {
                     search.Focus(); search.SelectAll(); args.Handled = true;
                 }
             };
-            Window.Closing += (sender, args) =>
+            Window.Closing += async (sender, args) =>
             {
-                if (!Busy) return;
-                args.Cancel = true;
-                if (request != null) request.Cancel();
-                SetStatus(request != null ? "正在取消镜像准备。" :
-                    ejecting ? "正在请求 Windows 安全弹出。" : "请等待介质写入和校验结束。", muted);
+                if (Busy)
+                {
+                    args.Cancel = true;
+                    if (request != null) request.Cancel();
+                    SetStatus(request != null ? "正在取消镜像准备。" :
+                        ejecting ? "正在请求 Windows 安全弹出。" : "请等待介质写入和校验结束。", muted);
+                }
+                else if (ssh != null && ssh.HasFileOperations)
+                {
+                    args.Cancel = true;
+                    if (closingSsh) return;
+                    closingSsh = true;
+                    await ssh.StopFileOperationsAsync();
+                    closingSsh = false;
+                    await Window.Dispatcher.InvokeAsync(new Action(() => { if (Window.IsLoaded) Window.Close(); }));
+                }
+                else layout.Save(Window);
+            };
+            Window.Closed += (sender, args) =>
+            {
+                ClearWrittenSshPassword();
+                if (ssh != null) ssh.Close();
             };
             foreach (var tab in sourceTabs) tab.Checked += (sender, args) => RefreshDevices(false);
             search.TextChanged += (sender, args) => RefreshDevices(true);
             search.PreviewKeyDown += SearchKeyDown;
             Get<Button>("ClearSearch").Click += (sender, args) => { search.Clear(); search.Focus(); };
+            Get<Button>("SearchDevicesButton").Click += (sender, args) => { search.Focus(); search.SelectAll(); };
             Get<Button>("SwitchSource").Click += (sender, args) =>
             {
                 if (alternateTab != null) alternateTab.IsChecked = true;
@@ -199,6 +250,65 @@ namespace RouterFirmwareInstaller
             };
             Get<Button>("GuideButton").Click += (sender, args) => OpenGuide();
             Get<Button>("AboutButton").Click += (sender, args) => ShowAbout();
+            Get<Button>("ChannelButton").Click += (sender, args) => OpenLink("https://www.youtube.com/@naiyou");
+            Get<Button>("TelegramButton").Click += (sender, args) => OpenLink("https://t.me/naiyous");
+            var themeButton = Get<Button>("ThemeButton");
+            var themeMenu = SshContextMenu.Create(Window, true);
+            themeButton.ContextMenu = themeMenu;
+            themeMenu.PlacementTarget = themeButton;
+            themeMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            foreach (string name in InstallerTheme.Names)
+            {
+                if (name == InstallerTheme.Names[3]) themeMenu.Items.Add(new Separator());
+                var preview = new StackPanel { Orientation = Orientation.Horizontal };
+                foreach (Color color in InstallerTheme.Preview(name))
+                {
+                    var chip = new Rectangle { Width = 13, Height = 13, RadiusX = 3, RadiusY = 3,
+                        Margin = new Thickness(0, 0, 3, 0), StrokeThickness = 1,
+                        Fill = new SolidColorBrush(color), VerticalAlignment = VerticalAlignment.Center };
+                    chip.SetResourceReference(Shape.StrokeProperty, "ControlStroke");
+                    preview.Children.Add(chip);
+                }
+                preview.Children.Add(new TextBlock { Text = name, Margin = new Thickness(7, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center });
+                var choice = new MenuItem
+                {
+                    Header = preview, Tag = name, IsCheckable = true,
+                    ToolTip = InstallerTheme.IsDarkTheme(name) ? "深色主题" : "浅色主题"
+                };
+                AutomationProperties.SetName(choice, name);
+                choice.Click += (sender, args) =>
+                {
+                    theme.Apply(name);
+                    layout.Terminal.Apply(Window, theme.IsDark);
+                    layout.Theme = theme.Name;
+                    InstallerTheme.ApplyCaption(Window, Window);
+                    if (ssh != null) ssh.RefreshAppearance();
+                    layout.Save(Window);
+                };
+                themeMenu.Items.Add(choice);
+            }
+            themeMenu.Items.Add(new Separator());
+            SshContextMenu.Add(themeMenu, "会话外观…", true, (sender, args) => ShowTerminalAppearance());
+            SshContextMenu.Add(themeMenu, "字体设置…", true, (sender, args) => ShowFonts());
+            themeMenu.Opened += (sender, args) =>
+            {
+                foreach (var item in themeMenu.Items.OfType<MenuItem>().Where(item => item.IsCheckable))
+                    item.IsChecked = (string)item.Tag == theme.Name;
+            };
+            themeButton.Click += (sender, args) => themeMenu.IsOpen = !themeMenu.IsOpen;
+            var configurationButton = Get<Button>("ConfigurationButton");
+            var configurationMenu = SshContextMenu.Create(Window);
+            configurationButton.ContextMenu = configurationMenu;
+            configurationMenu.PlacementTarget = configurationButton;
+            configurationMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            SshContextMenu.Add(configurationMenu, "导入配置…", true, (sender, args) => ImportConfiguration());
+            SshContextMenu.Add(configurationMenu, "导出配置…", true,
+                (sender, args) => PortableConfiguration.ExportToFile(Window, workspaceStore, layout));
+            configurationButton.Click += (sender, args) => configurationMenu.IsOpen = !configurationMenu.IsOpen;
+            Get<Button>("SshButton").Click += (sender, args) => OpenSsh(null);
+            Get<Button>("FirmwareButton").Click += (sender, args) => SwitchWorkspace(false);
+            Get<Button>("ConnectWrittenRouter").Click += (sender, args) => OpenWrittenRouter();
             Get<Button>("FirstBootToggle").Click += (sender, args) =>
             {
                 bool expand = Get<StackPanel>("FirstBootFields").Visibility != Visibility.Visible;
@@ -226,6 +336,7 @@ namespace RouterFirmwareInstaller
             Get<TextBox>("PppoeUser").TextChanged += (sender, args) => UpdateActions();
             Get<PasswordBox>("PppoePassword").PasswordChanged += (sender, args) => UpdateActions();
             download.Click += async (sender, args) => await PrepareAsync(null);
+            Get<Button>("DownloadedImagesButton").Click += async (sender, args) => await ShowDownloadedImagesAsync();
             import.Click += async (sender, args) =>
             {
                 var picker = new OpenFileDialog { Title = "选择固件镜像", Filter = "磁盘镜像 (*.img;*.img.gz)|*.img;*.img.gz|所有文件 (*.*)|*.*" };
@@ -318,18 +429,30 @@ namespace RouterFirmwareInstaller
             RefreshImages();
         }
 
-        private void RefreshImages()
+        private void RefreshImages() { RefreshImageList(false); }
+
+        private void RefreshImageList(bool keepSelection)
         {
             var device = Device;
+            var selected = keepSelection ? Image : null;
             var available = device == null ? new FirmwareImage[0] : device.StartupImages(Boot, Source == catalog.istore).ToArray();
             bool compareFormats = available.Any(image => image.filesystem == "squashfs") &&
                 available.Any(image => image.filesystem == "ext4");
-            var candidates = available.Select(image => new ImageRow(image, Source.version, compareFormats, device.IsX86)).ToArray();
+            var downloaded = device == null || (device.IsX86 && Boot.Length == 0) ? new SavedFirmware[0] :
+                files.Library.List().Where(entry => entry.Matches(Source, device) &&
+                    device.SupportsStartupImage(entry.Image, Boot, Source == catalog.istore)).ToArray();
+            var candidates = available.Select(image => new ImageRow(image, Source.version, compareFormats, device.IsX86,
+                    downloaded.FirstOrDefault(entry => entry.MatchesImage(image))))
+                .Concat(downloaded.Where(entry => !available.Any(entry.MatchesImage))
+                    .Select(entry => new ImageRow(entry.Image, entry.Release, compareFormats, device.IsX86, entry))).ToArray();
+            var restored = selected == null ? null : candidates.FirstOrDefault(row => row.FileName == selected.name &&
+                String.Equals(row.Image.sha256, selected.sha256, StringComparison.OrdinalIgnoreCase));
             updating = true;
             try
             {
                 images.ItemsSource = candidates;
-                if (candidates.Length == 1) images.SelectedIndex = 0;
+                if (restored != null) images.SelectedItem = restored;
+                else if (candidates.Length == 1) images.SelectedIndex = 0;
             }
             finally { updating = false; }
             Show("ImageList", candidates.Length > 0);
@@ -341,8 +464,12 @@ namespace RouterFirmwareInstaller
             Show("ImageHelp", Label("ImageHelp").Text.Length > 0);
             Label("MediaHint").Text = candidates.Length == 0 || device == null ? "" : device.installNote ?? (device.IsX86 ?
                 "介质  ·  USB 闪存盘。写完后用目标机器从 U 盘启动。" : "介质  ·  TF 卡和读卡器。写完后断电插卡，再给设备上电。");
-            ResetFirstBoot();
-            ResetPreparation();
+            if (restored == null)
+            {
+                ResetFirstBoot();
+                ResetPreparation();
+            }
+            else UpdateActions();
         }
 
         private void ResetFirstBoot()
@@ -381,6 +508,7 @@ namespace RouterFirmwareInstaller
             bool valid = TryReadFirstBoot(out settings, out problem);
             bool expanded = Get<StackPanel>("FirstBootFields").Visibility == Visibility.Visible;
             var toggle = Get<Button>("FirstBootToggle");
+            toggle.Tag = expanded ? "Expanded" : null;
             toggle.Content = expanded ? "首次启动设置　收起" :
                 !valid ? "首次启动设置　需要修改" : settings != null ? "首次启动设置　已填写" :
                 FirstBootImage.SupportsPppoe(Image) ? "首次启动设置 · 内网与宽带拨号" : "首次启动设置 · 内网地址与密码";
@@ -416,10 +544,19 @@ namespace RouterFirmwareInstaller
 
         private void ResetCompletion()
         {
+            ClearWrittenSshPassword();
+            writtenSshAddress = writtenSshName = null;
             writeComplete = false;
             ejected = false;
             completedDisk = null;
             Show("EjectStatus", false);
+        }
+
+        private void ClearWrittenSshPassword()
+        {
+            if (writtenSshPassword == null) return;
+            writtenSshPassword.Dispose();
+            writtenSshPassword = null;
         }
 
         private void UpdateActions()
@@ -428,6 +565,7 @@ namespace RouterFirmwareInstaller
             bool hasImage = Image != null;
             bool validated = readyImage != null;
             bool selectedMedia = media.SelectedItem is MediaDisk;
+            Get<Button>("DownloadedImagesButton").IsEnabled = idle;
             Get<Grid>("CatalogPane").IsEnabled = idle;
             Get<StackPanel>("BootPanel").IsEnabled = idle;
             Get<Border>("FirstBootPane").IsEnabled = idle;
@@ -446,17 +584,26 @@ namespace RouterFirmwareInstaller
             bool presetValid = RenderFirstBoot();
             write.IsEnabled = confirmed.IsEnabled && confirmed.IsChecked == true && presetValid;
             Show("CancelButton", request != null);
-            download.Content = request != null ? "正在准备…" : validated ? "重新校验" : "下载并校验";
+            download.Content = request != null ? "正在准备…" : validated ? "重新校验" :
+                SelectedImage != null && SelectedImage.Saved != null ? "使用已下载镜像" : "下载并校验";
             download.Style = (Style)Window.FindResource(validated ? typeof(Button) : (object)"Primary");
             import.Content = validated ? "更换本地镜像" : "选择本地文件";
             write.Content = writing ? "制作中…" : "开始写入";
             Label("WriteHint").Text = !validated ? "镜像通过 SHA-256 后可写入。" : !presetValid ? "请修正首次启动设置。" :
                 detectingMedia ? "正在检测 U 盘和 TF 卡…" : mediaProblem ??
                 (media.HasItems ? "请选择目标 U 盘或 TF 卡，并核对名称和容量。" : "未发现可写的 U 盘或 TF 卡。插入后点刷新。");
-            Label("TargetStage").Foreground = Device == null ? accent : ink;
-            Label("ImageStage").Foreground = Device == null ? muted : validated ? ink : accent;
-            Label("MediaStage").Foreground = writeComplete ? success : validated ? accent : muted;
+            SetStage("TargetStage", Device == null ? "Current" : "Complete");
+            SetStage("ImageStage", Device == null ? null : validated ? "Complete" : "Current");
+            SetStage("MediaStage", writeComplete ? "Complete" : validated ? "Current" : null);
             SetDropHighlight(false);
+        }
+
+        private void SetStage(string name, string state)
+        {
+            var label = Label(name);
+            label.Tag = state;
+            ((Border)label.Parent).Tag = state;
+            AutomationProperties.SetItemStatus(label, state == "Current" ? "当前步骤" : state == "Complete" ? "已完成" : "");
         }
 
         private static string GetDroppedFile(DragEventArgs args)
@@ -471,7 +618,7 @@ namespace RouterFirmwareInstaller
         private void SetDropHighlight(bool active)
         {
             bool validated = readyImage != null;
-            dropZone.BorderBrush = active ? accent : validated ? success : (Brush)Window.FindResource("ControlStroke");
+            dropZone.BorderBrush = active ? accent : validated ? success : (Brush)Window.FindResource("Stroke");
             dropZone.Background = (Brush)Window.FindResource(active ? "Hover" : validated ? "ReadySurface" : "Inset");
             Label("DropTitle").Text = active ? "松开后校验此镜像" : validated ? "SHA-256 校验通过" : "已有镜像？拖到这里";
             Label("DropTitle").Foreground = active ? accent : validated ? success : ink;
@@ -527,18 +674,23 @@ namespace RouterFirmwareInstaller
         internal async Task PrepareAsync(string path)
         {
             if (Busy || Image == null || Device == null) return;
+            var row = SelectedImage;
+            bool useSaved = path == null && row.Saved != null;
             ResetPreparation();
             request = new CancellationTokenSource();
             var current = request;
             Show("PrepareProgressRow", true);
-            SetStatus(path == null ? "正在从官方目录下载并校验镜像…" : "正在校验本地镜像…", muted);
+            SetStatus(path == null && !useSaved ? "正在从官方目录下载并校验镜像…" : "正在校验本地镜像…", muted);
             UpdateActions();
             try
             {
-                readyImage = await files.PrepareAsync(Source, Device, Image, path,
-                    new Progress<int>(value => { if (request == current) SetProgress(value, true); }), current.Token);
+                var progress = new Progress<int>(value => { if (request == current) SetProgress(value, true); });
+                readyImage = useSaved ? await files.PrepareSavedAsync(row.Saved, progress, current.Token) :
+                    await files.PrepareAsync(Source, Device, row.Image, path, progress, current.Token);
+                if (path == null && !useSaved) row.SetSaved(files.FindSaved(Source, Device, row.Image));
                 SetProgress(100, true);
-                SetStatus("SHA-256 校验通过。核对硬件后即可制作启动介质。", success);
+                SetStatus(useSaved || path != null ? "SHA-256 校验通过。核对硬件后即可制作启动介质。" :
+                    "SHA-256 校验通过，镜像已保存到「已下载镜像」。", success);
             }
             catch (OperationCanceledException)
             {
@@ -552,6 +704,111 @@ namespace RouterFirmwareInstaller
             }
             finally { current.Dispose(); request = null; UpdateActions(); }
             if (readyImage != null) await RefreshMediaAsync();
+        }
+
+        private FirmwareDevice FindSavedDevice(SavedFirmware item, out RadioButton tab)
+        {
+            tab = item == null ? null : sourceTabs.FirstOrDefault(choice => ((FirmwareSource)choice.Tag).Name == item.Source);
+            if (tab == null) return null;
+            var source = (FirmwareSource)tab.Tag;
+            return source.devices.FirstOrDefault(device => item.Matches(source, device) &&
+                device.SupportsStartupImage(item.Image, SavedBoot(item), source == catalog.istore));
+        }
+
+        private static string SavedBoot(SavedFirmware item) { return item.Image.type == "combined-efi" ? "uefi" : "bios"; }
+
+        private async Task ShowDownloadedImagesAsync()
+        {
+            if (Busy) return;
+            var dialog = Dialog("已下载镜像", 620);
+            var content = new StackPanel { Margin = new Thickness(20) };
+            var summary = new TextBlock { Margin = new Thickness(2, 0, 0, 8) };
+            var list = new ListBox { MinHeight = 160, MaxHeight = 310, ItemTemplate = SavedImageTemplate() };
+            AutomationProperties.SetName(list, "已下载的固件版本");
+            var surface = new Border { Child = list, Padding = new Thickness(5), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10) };
+            surface.SetResourceReference(Border.BorderBrushProperty, "Stroke");
+            var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(2, 8, 0, 0) };
+            note.SetResourceReference(TextBlock.ForegroundProperty, "Error");
+            content.Children.Add(summary);
+            content.Children.Add(surface);
+            content.Children.Add(note);
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+            var remove = new Button { Content = "删除…", Style = (Style)Window.FindResource("Quiet"), Margin = new Thickness(0, 0, 7, 0) };
+            var close = new Button { Content = "关闭", IsCancel = true, Margin = new Thickness(0, 0, 7, 0) };
+            var use = new Button { Content = "使用所选镜像", IsDefault = true, Style = (Style)Window.FindResource("Primary") };
+            actions.Children.Add(remove);
+            actions.Children.Add(close);
+            actions.Children.Add(use);
+            content.Children.Add(actions);
+            dialog.Content = content;
+
+            Action updateButtons = () =>
+            {
+                var selected = list.SelectedItem as SavedFirmware;
+                RadioButton sourceTab;
+                remove.IsEnabled = selected != null;
+                use.IsEnabled = FindSavedDevice(selected, out sourceTab) != null;
+                use.ToolTip = selected != null && !use.IsEnabled ? "当前设备目录无法确认这个镜像的适用机型。" : null;
+            };
+            Action refresh = () =>
+            {
+                var saved = files.Library.List();
+                list.ItemsSource = saved;
+                summary.Text = saved.Length == 0 ? "下载并校验镜像后，会自动保存在这里。" :
+                    saved.Length + " 个镜像  ·  占用 " + SavedFirmware.FormatSize(saved.Sum(item => item.Bytes));
+                updateButtons();
+            };
+            list.SelectionChanged += (sender, args) => updateButtons();
+            remove.Click += (sender, args) =>
+            {
+                var selected = list.SelectedItem as SavedFirmware;
+                if (selected == null || !InstallerDialog.Confirm(dialog, "删除已下载镜像", "要删除这个版本的本地镜像吗？",
+                    "删除镜像", selected.Image.name)) return;
+                note.Visibility = Visibility.Collapsed;
+                try
+                {
+                    string savedPath = files.Library.GetImagePath(selected);
+                    files.Library.Remove(selected);
+                    if (String.Equals(readyImage, savedPath, StringComparison.OrdinalIgnoreCase)) ResetPreparation();
+                    RefreshImageList(true);
+                    refresh();
+                }
+                catch (IOException failure) { note.Text = failure.Message; note.Visibility = Visibility.Visible; }
+                catch (UnauthorizedAccessException failure) { note.Text = failure.Message; note.Visibility = Visibility.Visible; }
+            };
+            use.Click += (sender, args) => { if (use.IsEnabled) dialog.DialogResult = true; };
+            refresh();
+            if (dialog.ShowDialog() != true) return;
+            var chosen = (SavedFirmware)list.SelectedItem;
+            RadioButton tab;
+            var device = FindSavedDevice(chosen, out tab);
+            if (device == null) return;
+            tab.IsChecked = true;
+            search.Clear();
+            devices.SelectedItem = devices.Items.OfType<DeviceRow>().FirstOrDefault(row => row.Device == device);
+            if (device.IsX86) Get<RadioButton>(SavedBoot(chosen) == "uefi" ? "UefiOption" : "BiosOption").IsChecked = true;
+            RefreshImageList(true);
+            var rowToUse = images.Items.OfType<ImageRow>().FirstOrDefault(row => row.Saved != null && row.Saved.MatchesImage(chosen.Image));
+            if (rowToUse == null) { SetStatus("该镜像已从本地库移除。", error); return; }
+            images.SelectedItem = rowToUse;
+            await PrepareAsync(null);
+        }
+
+        private static DataTemplate SavedImageTemplate()
+        {
+            var lines = new FrameworkElementFactory(typeof(StackPanel));
+            var heading = new FrameworkElementFactory(typeof(TextBlock));
+            heading.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Heading"));
+            heading.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+            heading.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+            lines.AppendChild(heading);
+            var details = new FrameworkElementFactory(typeof(TextBlock));
+            details.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Details"));
+            details.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            details.SetResourceReference(TextBlock.FontSizeProperty, "UiCaptionSize");
+            details.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+            lines.AppendChild(details);
+            return new DataTemplate { VisualTree = lines };
         }
 
         private async Task RefreshMediaAsync()
@@ -609,10 +866,34 @@ namespace RouterFirmwareInstaller
             Label("CompleteStep").Text = Device.IsX86 ? "已通过读回校验。弹出后，用此介质启动目标机器。" :
                 "已通过读回校验。弹出后，按机型说明插卡并启动。";
             string address = settings == null ? "" : settings.ManageUrl;
+            Uri management;
+            writtenSshAddress = Uri.TryCreate(address, UriKind.Absolute, out management) ? management.Host : null;
+            writtenSshName = Device.Name;
+            ClearWrittenSshPassword();
+            writtenSshPassword = settings == null ? null : settings.SshPassword();
+            string synchronization = writtenSshAddress == null && writtenSshPassword != null
+                ? "点「启动后连接 SSH」，填写路由器地址即可使用本次预设密码。" : null;
+            if (writtenSshAddress != null)
+            {
+                try
+                {
+                    EnsureSsh();
+                    if (ssh.SyncWrittenRouter(writtenSshAddress, writtenSshName, writtenSshPassword))
+                    {
+                        ClearWrittenSshPassword();
+                        synchronization = "已同步到 SSH 设备，路由器启动后即可连接。";
+                    }
+                    else synchronization = "SSH 设备未能写入配置，请查看 SSH 页的提示。";
+                }
+                catch (IOException) { synchronization = "SSH 设备同步失败，可在 SSH 页手动添加。"; }
+                catch (UnauthorizedAccessException) { synchronization = "SSH 设备同步失败，可在 SSH 页手动添加。"; }
+                catch (System.Security.Cryptography.CryptographicException) { synchronization = "未能保存 SSH 密码。"; }
+                catch (FormatException) { synchronization = "内网地址无法同步到 SSH 设备。"; }
+            }
             string broadband = settings != null && settings.HasPppoe ? "将光猫接到 WAN 口，路由器启动后会尝试拨号。" : null;
-            Label("CompleteAddress").Text = String.Join("\n", new[] { address.Length > 0 ? "启动后访问 " + address : null, broadband }
+            Label("CompleteAddress").Text = String.Join("\n", new[] { address.Length > 0 ? "启动后访问 " + address : null, synchronization, broadband }
                 .Where(line => line != null));
-            Show("CompleteAddress", address.Length > 0 || broadband != null);
+            Show("CompleteAddress", address.Length > 0 || synchronization != null || broadband != null);
             Show("MediaProgressRow", false);
             UpdateActions();
             SetStatus("写入完成，已通过读回校验。", success);
@@ -678,6 +959,7 @@ namespace RouterFirmwareInstaller
                     {
                         if (status.Phase == "rescan") { rescan = true; return; }
                         if (status.Phase == "check") SetMediaProgress("正在核对目标介质和镜像…", accent, 0, true);
+                        if (status.Phase == "clear") SetMediaProgress("正在清理旧分区…", accent, 0, true);
                         if (status.Phase == "write") SetMediaProgress("正在写入磁盘 " + disk.Number + "  ·  " + status.Percent + "%", accent, status.Percent, false);
                         if (status.Phase == "verify") SetMediaProgress("正在读回校验  ·  " + status.Percent + "%", accent, status.Percent, false);
                     }));
@@ -703,39 +985,235 @@ namespace RouterFirmwareInstaller
         private void OpenGuide()
         {
             if (Device == null) return;
-            try { Process.Start(new ProcessStartInfo(Device.Guide(Boot, Source)) { UseShellExecute = true }); }
+            OpenLink(Device.Guide(Boot, Source));
+        }
+
+        private void OpenLink(string url)
+        {
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
             catch (Win32Exception failure) { SetStatus(failure.Message, error); }
         }
 
         private Window Dialog(string title, double width)
         {
-            var dialog = new Window { Title = title, Owner = Window, Width = width, SizeToContent = SizeToContent.Height,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize,
-                Background = (Brush)Window.FindResource("Panel"), Foreground = ink, FontFamily = Window.FontFamily, FontSize = Window.FontSize,
-                Language = Window.Language, UseLayoutRounding = true, SnapsToDevicePixels = true };
-            TextOptions.SetTextFormattingMode(dialog, TextOptions.GetTextFormattingMode(Window));
-            TextOptions.SetTextRenderingMode(dialog, TextOptions.GetTextRenderingMode(Window));
-            TextOptions.SetTextHintingMode(dialog, TextOptions.GetTextHintingMode(Window));
-            return dialog;
+            return InstallerDialog.Create(Window, title, width);
+        }
+
+        private void EnsureSsh()
+        {
+            if (ssh == null)
+            {
+                EmbeddedSshEditor.EnsureLoaded();
+                ssh = new SshWorkspace(Window, layout, settingsDirectory, workspaceStore);
+                Get<ContentControl>("SshWorkspace").Content = ssh.View;
+            }
+        }
+
+        private void ImportConfiguration()
+        {
+            EnsureSsh();
+            if (!ssh.ImportBackup(true)) return;
+            layout.ApplyImported(workspaceStore.Data);
+            theme.Apply(layout.Theme);
+            layout.Terminal.Apply(Window, theme.IsDark);
+            UiTypography.SetFontResources(Window, layout);
+            InstallerTheme.ApplyCaption(Window, Window);
+            ssh.RefreshAppearance();
+            layout.Save(Window);
+            InstallerDialog.Inform(Window, "配置已导入", "界面设置已应用，SSH 设备和命令收藏已合并。");
+        }
+
+        private void OpenSsh(string address)
+        {
+            EnsureSsh();
+            SwitchWorkspace(true);
+            ssh.Open(address);
+        }
+
+        private void OpenWrittenRouter()
+        {
+            EnsureSsh();
+            SwitchWorkspace(true);
+            if (ssh.Open(writtenSshAddress, writtenSshName, writtenSshPassword)) ClearWrittenSshPassword();
+        }
+
+        private void ShowTerminalAppearance()
+        {
+            var appearance = layout.Terminal.Edit(Window, Dialog("会话外观", 420), theme.IsDark);
+            if (appearance == null) return;
+            layout.Terminal = appearance;
+            layout.Terminal.Apply(Window, theme.IsDark);
+            if (ssh != null) ssh.RefreshAppearance();
+            layout.Save(Window);
+        }
+
+        private void ShowFonts()
+        {
+            var dialog = Dialog("字体设置", 380);
+            var body = new StackPanel { Margin = new Thickness(20) };
+            var uiSize = FontChoice(body, "界面字号", Enumerable.Range(UiTypography.MinimumFontSize,
+                UiTypography.MaximumFontSize - UiTypography.MinimumFontSize + 1), layout.UiFontSize);
+            uiSize.ToolTip = "用于刷机页、设备列表、按钮和设置窗口。";
+            var fonts = UiTypography.TerminalFonts();
+            var family = FontChoice(body, "终端字体", fonts, fonts.Contains(layout.TerminalFont) ? layout.TerminalFont : fonts[0]);
+            var terminalSize = FontChoice(body, "终端字号", Enumerable.Range(12, 19), layout.TerminalFontSize);
+            var menuSize = FontChoice(body, "弹出菜单字号", Enumerable.Range(12, 11), layout.MenuFontSize);
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var cancel = new Button { Content = "取消", IsCancel = true, Margin = new Thickness(0, 0, 7, 0) };
+            var save = new Button { Content = "保存", IsDefault = true, Style = (Style)Window.FindResource("Primary") };
+            save.Click += (sender, args) => dialog.DialogResult = true;
+            bar.Children.Add(cancel);
+            bar.Children.Add(save);
+            body.Children.Add(bar);
+            dialog.Content = body;
+            if (dialog.ShowDialog() != true) return;
+            layout.UiFontSize = (int)uiSize.SelectedItem;
+            layout.TerminalFont = (string)family.SelectedItem;
+            layout.TerminalFontSize = (int)terminalSize.SelectedItem;
+            layout.MenuFontSize = (int)menuSize.SelectedItem;
+            UiTypography.SetFontResources(Window, layout);
+            if (ssh != null) ssh.RefreshAppearance();
+            layout.Save(Window);
+        }
+
+        private static ComboBox FontChoice(StackPanel body, string label, System.Collections.IEnumerable choices, object selected)
+        {
+            body.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 4) });
+            var field = new ComboBox { ItemsSource = choices, SelectedItem = selected, MinHeight = 32, Margin = new Thickness(0, 0, 0, 12) };
+            AutomationProperties.SetName(field, label);
+            body.Children.Add(field);
+            return field;
+        }
+
+        private void SwitchWorkspace(bool showSsh)
+        {
+            layout.ShowSsh = showSsh;
+            Show("FirmwareWorkspace", !showSsh);
+            Show("FirmwareFooter", !showSsh);
+            Show("SshWorkspace", showSsh);
+            Show("Stages", !showSsh);
+            var current = Get<Button>(showSsh ? "SshButton" : "FirmwareButton");
+            var other = Get<Button>(showSsh ? "FirmwareButton" : "SshButton");
+            current.Tag = "Active";
+            other.Tag = null;
+            AutomationProperties.SetItemStatus(current, "当前页面");
+            AutomationProperties.SetItemStatus(other, "");
         }
 
         private void ShowAbout()
         {
-            var dialog = Dialog("关于软路由固件安装器", 440);
+            var dialog = Dialog("关于路舟", 440);
             var content = new StackPanel { Margin = new Thickness(22) };
             content.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap,
-                Text = "软路由固件安装器  " + Assembly.GetExecutingAssembly().GetName().Version.ToString(3) +
-                    "\n\nOpenWrt / iStoreOS / ImmortalWrt\n使用 Windows 原生接口写入启动镜像并校验。" });
-            using (var reader = new StreamReader(OpenResource("UiFontLicense")))
-                content.Children.Add(new Expander { Header = "字体许可", Margin = new Thickness(0, 12, 0, 0),
-                    Content = new TextBox { Text = reader.ReadToEnd(), IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
-                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Height = 200, FontSize = 14 } });
+                Text = "路舟  " + Assembly.GetExecutingAssembly().GetName().Version.ToString(3) +
+                    "\n\n制作 OpenWrt、iStoreOS、ImmortalWrt 启动介质。通过 SSH 管理软路由、NAS 和服务器。" });
+            var check = new Button { Content = "检查更新", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
+            var result = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 0), Visibility = Visibility.Collapsed };
+            result.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            AutomationProperties.SetLiveSetting(result, AutomationLiveSetting.Polite);
+            check.Click += async (sender, args) =>
+            {
+                check.IsEnabled = false;
+                result.Visibility = Visibility.Visible;
+                result.Text = "正在检查更新…";
+                try { await CheckForUpdatesAsync(dialog, result); }
+                finally { check.IsEnabled = true; }
+            };
+            content.Children.Add(check);
+            content.Children.Add(result);
+            foreach (var license in new[] { new[] { "界面备用字体许可", "UiFontLicense" },
+                new[] { "DejaVu Sans Mono 字体许可", "MonoFontLicense" }, new[] { "AvalonEdit 编辑器许可", "AvalonEditLicense" },
+                new[] { "Markdown 预览组件许可", "MarkdownLicense" } })
+            {
+                using (var reader = new StreamReader(OpenResource(license[1])))
+                {
+                    var licenseText = new TextBox { Text = reader.ReadToEnd(), IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Height = 190 };
+                    licenseText.SetResourceReference(Control.FontSizeProperty, "UiLabelSize");
+                    content.Children.Add(new Expander { Header = license[0], Margin = new Thickness(0, 12, 0, 0), Content = licenseText });
+                }
+            }
             dialog.Content = content;
             dialog.ShowDialog();
         }
 
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+        private async Task CheckForUpdatesAsync(Window owner, TextBlock feedback)
+        {
+            if (checkingUpdates || installingUpdate)
+            {
+                if (feedback != null) feedback.Text = "更新检查已在进行。";
+                return;
+            }
+            checkingUpdates = true;
+            try
+            {
+                var update = await updates.CheckAsync();
+                if (!owner.IsVisible) return;
+                if (update == null)
+                {
+                    if (feedback != null) feedback.Text = "当前已是最新版本。";
+                    return;
+                }
+                if (Busy || (ssh != null && ssh.HasFileOperations))
+                {
+                    if (feedback != null) feedback.Text = "发现 " + update.DisplayVersion + "，请在当前操作结束后更新。";
+                    return;
+                }
+                if (feedback != null) feedback.Text = "发现版本 " + update.DisplayVersion + "。";
+                ShowUpdate(owner, update);
+            }
+            catch (Exception failure)
+            {
+                if (feedback != null) feedback.Text = "检查更新失败。 " + failure.Message;
+            }
+            finally { checkingUpdates = false; }
+        }
+
+        private void ShowUpdate(Window owner, AvailableUpdate update)
+        {
+            var dialog = Dialog("路舟更新", 390);
+            dialog.Owner = owner;
+            var body = new StackPanel { Margin = new Thickness(20) };
+            var heading = new TextBlock { Text = "发现新版本 " + update.DisplayVersion, TextWrapping = TextWrapping.Wrap };
+            heading.SetResourceReference(TextBlock.FontSizeProperty, "UiTitleSize");
+            body.Children.Add(heading);
+            var description = new TextBlock { Text = "更新完成后，路舟会自动重新打开。", TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 8, 0, 16) };
+            description.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            AutomationProperties.SetLiveSetting(description, AutomationLiveSetting.Polite);
+            body.Children.Add(description);
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var later = new Button { Content = "稍后", IsCancel = true, Margin = new Thickness(0, 0, 7, 0) };
+            var apply = new Button { Content = "立即更新", IsDefault = true, Style = (Style)Window.FindResource("Primary") };
+            buttons.Children.Add(later);
+            buttons.Children.Add(apply);
+            body.Children.Add(buttons);
+            dialog.Content = body;
+            dialog.Closing += (sender, args) => { if (installingUpdate) args.Cancel = true; };
+            apply.Click += async (sender, args) =>
+            {
+                installingUpdate = true;
+                apply.IsEnabled = later.IsEnabled = false;
+                description.Text = "正在下载并校验更新…";
+                try
+                {
+                    var prepared = await updates.PrepareAsync(update);
+                    await Task.Run(() => InstallerUpdates.StartInstall(prepared));
+                    installingUpdate = false;
+                    dialog.Close();
+                    if (owner != Window) owner.Close();
+                    Window.Close();
+                }
+                catch (Exception failure)
+                {
+                    installingUpdate = false;
+                    description.Text = "更新失败。 " + failure.Message;
+                    apply.IsEnabled = later.IsEnabled = true;
+                }
+            };
+            dialog.ShowDialog();
+        }
+
     }
 
     internal sealed class DeviceRow
@@ -769,17 +1247,21 @@ namespace RouterFirmwareInstaller
         }
     }
 
-    internal sealed class ImageRow
+    internal sealed class ImageRow : INotifyPropertyChanged
     {
         public FirmwareImage Image { get; private set; }
         public string Title { get; private set; }
         public string FileName { get { return Image.name; } }
-        public string Size { get { return Image.size <= 0 ? "" : (Image.size / 1048576d).ToString("0.0") + " MiB"; } }
+        public SavedFirmware Saved { get; private set; }
+        public string Size { get { return Saved != null ? SavedFirmware.FormatSize(Saved.Bytes) + " · 已下载" :
+            Image.size <= 0 ? "" : SavedFirmware.FormatSize(Image.size); } }
         public string FormatHelp { get; private set; }
+        public event PropertyChangedEventHandler PropertyChanged;
 
-        public ImageRow(FirmwareImage image, string release, bool compareFormats, bool x86)
+        public ImageRow(FirmwareImage image, string release, bool compareFormats, bool x86, SavedFirmware saved)
         {
             Image = image;
+            Saved = saved;
             Title = String.Join("  ·  ", new[] { image.version ?? release, image.filesystem == "squashfs" ? "SquashFS" : image.filesystem }
                 .Where(value => !String.IsNullOrEmpty(value)));
             FormatHelp = "";
@@ -790,6 +1272,12 @@ namespace RouterFirmwareInstaller
             if (image.filesystem == "ext4")
                 FormatHelp = x86 ? "x86 常用选择。系统分区可读写，方便后续扩容。" :
                     "需要直接修改系统文件或自行扩容时选。系统分区可读写。";
+        }
+
+        public void SetSaved(SavedFirmware saved)
+        {
+            Saved = saved;
+            if (PropertyChanged != null) PropertyChanged(this, new PropertyChangedEventArgs("Size"));
         }
     }
 }

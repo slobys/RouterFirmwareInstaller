@@ -1,0 +1,168 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="clr-namespace:RouterFirmwareInstaller;assembly=RouterFirmwareInstaller">
+  <Grid.Resources>
+    <local:WindowsFileIconConverter x:Key="WindowsFileIcon"/>
+  </Grid.Resources>
+  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+  <DockPanel Margin="0,0,0,8">
+    <Button x:Name="Go" DockPanel.Dock="Right" Content="前往" Margin="6,0,0,0"/>
+    <Button x:Name="CopyDirectory" DockPanel.Dock="Right" Content="复制路径" Style="{DynamicResource Quiet}" Margin="6,0,0,0"
+            AutomationProperties.Name="复制当前文件夹路径"/>
+    <Button x:Name="Up" DockPanel.Dock="Left" Content="上一级" Margin="0,0,6,0"/>
+    <TextBox x:Name="PathBox" Text="/" Style="{DynamicResource InputField}" FontFamily="{DynamicResource CodeTypeface}" FontSize="{DynamicResource UiLabelSize}" AutomationProperties.Name="远端文件夹路径"
+             ToolTip="输入路径后按回车，可直接定位文件夹"/>
+  </DockPanel>
+  <WrapPanel Grid.Row="1" Margin="0,0,0,8" VerticalAlignment="Center">
+    <Button x:Name="Upload" Content="上传文件" Style="{DynamicResource Primary}" Margin="0,0,8,0"/>
+    <Button x:Name="UploadFolder" Content="上传文件夹" Margin="0,0,8,0"/>
+    <Button x:Name="Download" Content="下载所选" Margin="0,0,8,0"/>
+    <Button x:Name="Refresh" Content="刷新" Style="{DynamicResource Quiet}" Margin="0,0,8,0"/>
+    <Button x:Name="Cancel" Content="取消" Visibility="Collapsed"/>
+    <TextBlock x:Name="SelectionCount" Style="{DynamicResource SecondaryText}" VerticalAlignment="Center" Margin="3,0,0,0"/>
+  </WrapPanel>
+  <ListView x:Name="Entries" Grid.Row="2" AutomationProperties.Name="远端文件"
+            SelectionMode="Extended" AlternationCount="2" FontSize="{DynamicResource UiLabelSize}" AllowDrop="True" ToolTip="Ctrl 或 Shift 多选，可以拖入本地文件和文件夹"
+            FocusVisualStyle="{x:Null}"
+            Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1"
+            ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto">
+    <ListView.Template>
+      <ControlTemplate TargetType="ListView">
+        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="3">
+          <ScrollViewer Style="{DynamicResource {x:Static GridView.GridViewScrollViewerStyleKey}}"
+                        Focusable="False" CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
+                        HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                        VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
+            <ItemsPresenter/>
+          </ScrollViewer>
+        </Border>
+      </ControlTemplate>
+    </ListView.Template>
+    <ListView.Resources>
+      <Style TargetType="GridViewColumnHeader">
+        <Setter Property="Background" Value="{DynamicResource SidebarSurface}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        <Setter Property="Padding" Value="10,7"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="ToolTip" Value="点击切换排序方向"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="GridViewColumnHeader">
+              <Grid>
+                <Border x:Name="HeaderCell" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,0,1"
+                        Padding="{TemplateBinding Padding}">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding Tag}" Foreground="{DynamicResource Accent}"
+                               VerticalAlignment="Center" Margin="3,0,0,0" />
+                    <local:NativeLabelPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                  </DockPanel>
+                </Border>
+                <Thumb x:Name="PART_HeaderGripper" HorizontalAlignment="Right" Width="7" Cursor="SizeWE">
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Grid>
+              <ControlTemplate.Triggers>
+                <Trigger Property="Role" Value="Padding">
+                  <Setter TargetName="HeaderCell" Property="BorderThickness" Value="0,0,0,1"/>
+                  <Setter Property="Cursor" Value="Arrow"/>
+                  <Setter Property="ToolTip" Value="{x:Null}"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="HeaderCell" Property="Background" Value="{DynamicResource Hover}"/>
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                  <Setter TargetName="HeaderCell" Property="Background" Value="{DynamicResource FocusSurface}"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="HeaderCell" Property="Background" Value="{DynamicResource Pressed}"/>
+                  <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <Style TargetType="ListViewItem">
+        <Setter Property="MinHeight" Value="32"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="ListViewItem">
+              <Border x:Name="FileRow" Background="Transparent" CornerRadius="5" Padding="0,3">
+                <GridViewRowPresenter Content="{TemplateBinding Content}" Columns="{TemplateBinding GridView.ColumnCollection}"
+                                      VerticalAlignment="Center"/>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                  <Setter TargetName="FileRow" Property="Background" Value="{DynamicResource SidebarSurface}"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="FileRow" Property="Background" Value="{DynamicResource Hover}"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                  <Setter TargetName="FileRow" Property="Background" Value="{DynamicResource Selected}"/>
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                  <Setter TargetName="FileRow" Property="Background" Value="{DynamicResource FocusSurface}"/>
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </ListView.Resources>
+    <ListView.View>
+      <GridView>
+        <GridViewColumn Header="文件名" Width="202">
+          <GridViewColumn.CellTemplate>
+            <DataTemplate>
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Width="22" Margin="3,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                  <Image x:Name="EntryIcon" Width="20" Height="20" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+                         Source="{Binding Path=., Mode=OneWay, Converter={StaticResource WindowsFileIcon}}"/>
+                </Border>
+                <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              </DockPanel>
+            </DataTemplate>
+          </GridViewColumn.CellTemplate>
+        </GridViewColumn>
+        <GridViewColumn Header="类型" Width="144">
+          <GridViewColumn.CellTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Type}" ToolTip="{Binding Type}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </DataTemplate>
+          </GridViewColumn.CellTemplate>
+        </GridViewColumn>
+        <GridViewColumn Header="大小" Width="80" DisplayMemberBinding="{Binding Size}"/>
+        <GridViewColumn Header="修改时间" Width="146" DisplayMemberBinding="{Binding Modified}"/>
+        <GridViewColumn Header="权限" Width="104">
+          <GridViewColumn.CellTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Permissions}" ToolTip="{Binding Permissions}" FontFamily="{DynamicResource CodeTypeface}"
+                         FontSize="{DynamicResource UiLabelSize}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </DataTemplate>
+          </GridViewColumn.CellTemplate>
+        </GridViewColumn>
+        <GridViewColumn Header="用户／组" Width="132">
+          <GridViewColumn.CellTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding OwnerGroup}" ToolTip="{Binding OwnerGroup}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </DataTemplate>
+          </GridViewColumn.CellTemplate>
+        </GridViewColumn>
+      </GridView>
+    </ListView.View>
+  </ListView>
+  <StackPanel Grid.Row="3" Margin="0,8,0,0">
+    <ProgressBar x:Name="Progress" Height="5" Minimum="0" Maximum="100" Visibility="Collapsed" Foreground="{DynamicResource Accent}"/>
+    <TextBlock x:Name="Status" Text="连接设备后可以浏览文件。" Margin="0,5,0,0" TextWrapping="Wrap" Style="{DynamicResource SecondaryText}"
+               AutomationProperties.LiveSetting="Polite"/>
+  </StackPanel>
+</Grid>

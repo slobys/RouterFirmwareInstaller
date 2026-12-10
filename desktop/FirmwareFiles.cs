@@ -12,12 +12,16 @@ namespace RouterFirmwareInstaller
     {
         private readonly string directory;
         private readonly HttpClient client;
+        public FirmwareLibrary Library { get; private set; }
 
-        public FirmwareFiles()
+        public FirmwareFiles() : this(null, new HttpClientHandler { AllowAutoRedirect = false }) { }
+
+        internal FirmwareFiles(string libraryDirectory, HttpMessageHandler downloadHandler)
         {
             directory = Path.Combine(Path.GetTempPath(), "RouterFirmware-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
-            client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+            Library = new FirmwareLibrary(libraryDirectory);
+            client = new HttpClient(downloadHandler);
             client.Timeout = TimeSpan.FromMinutes(2);
             client.DefaultRequestHeaders.UserAgent.ParseAdd("RouterFirmwareInstaller/0.1");
         }
@@ -26,33 +30,67 @@ namespace RouterFirmwareInstaller
             string localFile, IProgress<int> progress, CancellationToken cancellation)
         {
             Uri url = source.ImageUri(device, image);
-            string output = Path.Combine(directory, image.name);
-            if (localFile == null && File.Exists(output))
+            if (localFile != null) return await PrepareLocalAsync(image, localFile, progress, cancellation);
+
+            var record = Describe(source, device, image);
+            var cached = Library.Find(record);
+            if (cached != null)
             {
-                if (String.Equals(await Task.Run(() => HashFile(output), cancellation), image.sha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    progress.Report(100);
-                    return output;
-                }
-                File.Delete(output);
+                try { return await PrepareSavedAsync(cached, progress, cancellation); }
+                catch (InvalidDataException) { }
+                catch (FileNotFoundException) { }
             }
+
+            cancellation.ThrowIfCancellationRequested();
+            string stage = Library.CreateStage();
+            try
+            {
+                using (var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellation))
+                {
+                    response.EnsureSuccessStatusCode();
+                    using (var stream = await response.Content.ReadAsStreamAsync())
+                        await CopyVerifiedAsync(stream, response.Content.Headers.ContentLength, Path.Combine(stage, image.name),
+                            image, progress, cancellation);
+                }
+                cancellation.ThrowIfCancellationRequested();
+                string saved = Library.Store(record, stage);
+                progress.Report(100);
+                return saved;
+            }
+            finally { FirmwareLibrary.CleanStage(stage, image.name); }
+        }
+
+        public SavedFirmware FindSaved(FirmwareSource source, FirmwareDevice device, FirmwareImage image)
+        {
+            return Library.Find(Describe(source, device, image));
+        }
+
+        private static SavedFirmware Describe(FirmwareSource source, FirmwareDevice device, FirmwareImage image)
+        {
+            return new SavedFirmware
+            {
+                Source = source.Name, DeviceId = device.id, DeviceName = device.Name, Target = device.target,
+                Release = source.version, Image = image, DownloadedUtc = DateTime.UtcNow
+            };
+        }
+
+        public async Task<string> PrepareSavedAsync(SavedFirmware image, IProgress<int> progress, CancellationToken cancellation)
+        {
+            string path = Library.GetImagePath(image);
+            using (var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 128, true))
+                await VerifyAsync(input, input.Length, null, image.Image, progress, cancellation);
+            progress.Report(100);
+            return path;
+        }
+
+        private async Task<string> PrepareLocalAsync(FirmwareImage image, string localFile, IProgress<int> progress, CancellationToken cancellation)
+        {
+            string output = Path.Combine(directory, image.name);
             string partial = output + ".part";
             try
             {
-                if (localFile == null)
-                {
-                    using (var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellation))
-                    {
-                        response.EnsureSuccessStatusCode();
-                        using (var stream = await response.Content.ReadAsStreamAsync())
-                            await CopyVerifiedAsync(stream, response.Content.Headers.ContentLength, partial, image, progress, cancellation);
-                    }
-                }
-                else
-                {
-                    using (var input = new FileStream(localFile, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 128, true))
-                        await CopyVerifiedAsync(input, input.Length, partial, image, progress, cancellation);
-                }
+                using (var input = new FileStream(localFile, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 128, true))
+                    await CopyVerifiedAsync(input, input.Length, partial, image, progress, cancellation);
                 cancellation.ThrowIfCancellationRequested();
                 if (File.Exists(output)) File.Replace(partial, output, null);
                 else File.Move(partial, output);
@@ -68,13 +106,19 @@ namespace RouterFirmwareInstaller
         private static async Task CopyVerifiedAsync(Stream input, long? length, string partial, FirmwareImage image,
             IProgress<int> progress, CancellationToken cancellation)
         {
+            using (var file = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1024 * 128, true))
+                await VerifyAsync(input, length, file, image, progress, cancellation);
+        }
+
+        private static async Task VerifyAsync(Stream input, long? length, Stream output, FirmwareImage image,
+            IProgress<int> progress, CancellationToken cancellation)
+        {
             const long maxBytes = 2L * 1024 * 1024 * 1024;
             if (length.HasValue && (length.Value <= 0 || length.Value > maxBytes || (image.size > 0 && length.Value != image.size)))
                 throw new InvalidDataException("文件长度与所选镜像不符。");
             var buffer = new byte[1024 * 128];
             long written = 0;
             int reported = -1;
-            using (var file = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, buffer.Length, true))
             using (var sha = SHA256.Create())
             {
                 int count;
@@ -83,7 +127,7 @@ namespace RouterFirmwareInstaller
                     written += count;
                     if (written > maxBytes || (length.HasValue && written > length.Value) || (image.size > 0 && written > image.size))
                         throw new InvalidDataException("下载或读取的数据超过镜像大小。");
-                    await file.WriteAsync(buffer, 0, count, cancellation);
+                    if (output != null) await output.WriteAsync(buffer, 0, count, cancellation);
                     sha.TransformBlock(buffer, 0, count, null, 0);
                     if (length > 0)
                     {

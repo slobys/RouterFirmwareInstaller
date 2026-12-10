@@ -41,6 +41,23 @@ namespace RouterFirmwareInstaller
             return String.Equals(BitConverter.ToString(hash).Replace("-", ""), digest, StringComparison.OrdinalIgnoreCase);
         }
 
+        internal static void ClearPartitionMetadata(Stream target, long capacity, Action flush)
+        {
+            if (capacity < 512 || capacity % 512 != 0) throw new IOException("无法确定目标介质的扇区范围。");
+            // Clear the old MBR, the usual GPT entry areas, and the backup GPT at the end.
+            var zeros = new byte[(int)Math.Min(capacity, BufferSize)];
+            target.Position = 0;
+            target.Write(zeros, 0, zeros.Length);
+            long tail = Math.Max(zeros.Length, capacity - zeros.Length);
+            if (tail < capacity)
+            {
+                target.Position = tail;
+                target.Write(zeros, 0, (int)(capacity - tail));
+            }
+            flush();
+            target.Position = 0;
+        }
+
         internal static void WriteAndVerify(Stream image, Stream target, long capacity, string digest,
             Action flush, Action<string, int> report)
         {
@@ -185,7 +202,7 @@ namespace RouterFirmwareInstaller
                                 var status = json.Deserialize<MediaReport>(line);
                                 if (status.Phase == "failed") { error = status.Error; break; }
                                 if (status.Phase == "done") { done = true; break; }
-                                if (status.Phase == "write") changed = true;
+                                if (status.Phase == "clear" || status.Phase == "write") changed = true;
                                 progress.Report(status);
                             }
                         }

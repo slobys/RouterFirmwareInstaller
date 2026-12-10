@@ -140,25 +140,24 @@ namespace RouterFirmwareInstaller
 
         public IEnumerable<FirmwareImage> StartupImages(string boot, bool istore)
         {
+            return images.Where(image => SupportsStartupImage(image, boot, istore));
+        }
+
+        internal bool SupportsStartupImage(FirmwareImage image, string boot, bool istore)
+        {
+            if (!image.IsDiskImage) return false;
             if (IsX86)
-            {
-                if (boot.Length == 0) return Enumerable.Empty<FirmwareImage>();
-                return images.Where(image => image.IsDiskImage &&
-                    image.type == (boot == "uefi" ? "combined-efi" : "combined"));
-            }
+                return (boot == "uefi" && image.type == "combined-efi") || (boot == "bios" && image.type == "combined");
 
             if (istore)
-            {
-                bool hasCardProcedure = Regex.IsMatch(id, @"\A(r(2s|3s|4s|4s-1g|5s|6s|76s)|rpi[45])\z");
-                return hasCardProcedure ? images.Where(image => image.IsDiskImage &&
-                    (image.type == "board-image" || image.type == "factory")) : Enumerable.Empty<FirmwareImage>();
-            }
+                return Regex.IsMatch(id, @"\A(r(2s|3s|4s|4s-1g|5s|6s|76s)|rpi[45])\z") &&
+                    (image.type == "board-image" || image.type == "factory");
 
             if (target.StartsWith("bcm27xx/", StringComparison.Ordinal))
-                return images.Where(image => image.IsDiskImage && image.type == "factory");
+                return image.type == "factory";
             if (target == "rockchip/armv8" && Regex.IsMatch(id, @"\Afriendlyarm_nanopi-r(2s|4s|4s-enterprise|5s|6s)\z"))
-                return images.Where(image => image.IsDiskImage && (image.type == "sysupgrade" || image.type == "sdcard"));
-            return Enumerable.Empty<FirmwareImage>();
+                return image.type == "sysupgrade" || image.type == "sdcard";
+            return false;
         }
     }
 

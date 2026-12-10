@@ -1,156 +1,381 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xml:lang="zh-CN" Title="软路由固件安装器" Width="1180" Height="780" MinWidth="920" MinHeight="630"
+        xmlns:local="clr-namespace:RouterFirmwareInstaller;assembly=RouterFirmwareInstaller"
+        xml:lang="zh-CN" Title="路舟" Width="1180" Height="780" MinWidth="920" MinHeight="630"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource CanvasSurface}" Foreground="{DynamicResource Ink}"
-        FontFamily="{DynamicResource UiTypeface}" FontSize="16" UseLayoutRounding="True" SnapsToDevicePixels="True"
-        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Auto" TextOptions.TextHintingMode="Fixed">
+        FontFamily="{DynamicResource UiTypeface}" FontSize="{DynamicResource UiBodySize}" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale"
+        TextOptions.TextHintingMode="{DynamicResource UiTextHintingMode}">
   <Window.Resources>
-    <SolidColorBrush x:Key="CanvasSurface" Color="#ECF2F9" />
-    <SolidColorBrush x:Key="Ink" Color="#172A43" />
-    <SolidColorBrush x:Key="Muted" Color="#354A64" />
-    <SolidColorBrush x:Key="Accent" Color="#1451AC" />
-    <SolidColorBrush x:Key="AccentHover" Color="#103D85" />
-    <SolidColorBrush x:Key="AccentPressed" Color="#092A62" />
-    <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="Stroke" Color="#CEDBEB" />
-    <SolidColorBrush x:Key="ControlStroke" Color="#7B8FAA" />
-    <SolidColorBrush x:Key="Error" Color="#9B3029" />
-    <SolidColorBrush x:Key="Success" Color="#086757" />
-    <SolidColorBrush x:Key="Panel" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="Inset" Color="#F1F6FC" />
-    <SolidColorBrush x:Key="Hover" Color="#D9E8FF" />
-    <SolidColorBrush x:Key="HoverStroke" Color="#4F7BC6" />
-    <SolidColorBrush x:Key="Pressed" Color="#C7DBFC" />
-    <SolidColorBrush x:Key="Selected" Color="#EAF2FF" />
-    <SolidColorBrush x:Key="SelectedStroke" Color="#6487C0" />
-    <SolidColorBrush x:Key="DisabledSurface" Color="#E8EDF4" />
-    <SolidColorBrush x:Key="ReadySurface" Color="#E8F7F0" />
-    <LinearGradientBrush x:Key="Workspace" StartPoint="0,0" EndPoint="1,1">
-      <GradientStop Color="#FFFFFF" Offset="0" />
-      <GradientStop Color="#F5F9FF" Offset="0.47" />
-      <GradientStop Color="#E5F1FE" Offset="1" />
-    </LinearGradientBrush>
     <Style TargetType="TextBlock">
-      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="local:NativeUiDrawing.Enabled" Value="True" />
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
+      <Setter Property="local:SshContextMenu.UseTextMenu" Value="True" />
+    </Style>
+    <Style TargetType="PasswordBox">
+      <Setter Property="local:SshContextMenu.UseTextMenu" Value="True" />
+    </Style>
+    <Style TargetType="FlowDocumentScrollViewer">
+      <Setter Property="local:SshContextMenu.UseTextMenu" Value="True" />
     </Style>
     <Style x:Key="SecondaryText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-      <Setter Property="Foreground" Value="{StaticResource Muted}" />
-      <Setter Property="FontSize" Value="14" />
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+      <Setter Property="FontSize" Value="{DynamicResource UiLabelSize}" />
     </Style>
     <Style x:Key="DetailText" TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
-      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    </Style>
+    <Style x:Key="SectionHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+      <Setter Property="FontSize" Value="{DynamicResource UiSectionHeadingSize}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style x:Key="SegmentedGroup" TargetType="Border">
+      <Setter Property="Background" Value="{DynamicResource Inset}"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="3"/>
     </Style>
     <Style x:Key="PopupText" TargetType="Control">
       <Setter Property="FontFamily" Value="{DynamicResource UiTypeface}" />
       <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
-      <Setter Property="TextOptions.TextRenderingMode" Value="Auto" />
-      <Setter Property="TextOptions.TextHintingMode" Value="Fixed" />
+      <Setter Property="TextOptions.TextRenderingMode" Value="Grayscale" />
+      <Setter Property="TextOptions.TextHintingMode" Value="{DynamicResource UiTextHintingMode}" />
       <Setter Property="UseLayoutRounding" Value="True" />
       <Setter Property="SnapsToDevicePixels" Value="True" />
     </Style>
     <Style TargetType="ToolTip" BasedOn="{StaticResource PopupText}" />
-    <Style TargetType="ContextMenu" BasedOn="{StaticResource PopupText}" />
-    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource PopupText}" />
-    <Style x:Key="KeyFocus" TargetType="Control">
-      <Setter Property="Template">
-        <Setter.Value><ControlTemplate><Border BorderBrush="{StaticResource Accent}" BorderThickness="2" CornerRadius="8" Margin="-2" /></ControlTemplate></Setter.Value>
-      </Setter>
-    </Style>
-    <Style TargetType="Button">
-      <Setter Property="Foreground" Value="{StaticResource Ink}" />
-      <Setter Property="Background" Value="{StaticResource Panel}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ControlStroke}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Padding" Value="15,8" />
-      <Setter Property="MinHeight" Value="39" />
-      <Setter Property="FontWeight" Value="Normal" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyFocus}" />
-      <Setter Property="Cursor" Value="Hand" />
+    <Style x:Key="ThemedToolTip" TargetType="ToolTip" BasedOn="{StaticResource PopupText}">
+      <Setter Property="FontSize" Value="{DynamicResource MenuFontSize}" />
+      <Setter Property="Background" Value="{DynamicResource Panel}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlStroke}" />
+      <Setter Property="Padding" Value="11,8" />
       <Setter Property="Template">
         <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
-              <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True" />
+          <ControlTemplate TargetType="ToolTip">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    Padding="{TemplateBinding Padding}" BorderThickness="1" CornerRadius="8">
+              <AdornerDecorator>
+                <local:NativeLabelPresenter />
+              </AdornerDecorator>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="ThemedContextMenu" TargetType="ContextMenu" BasedOn="{StaticResource PopupText}">
+      <Setter Property="FontSize" Value="{DynamicResource MenuFontSize}" />
+      <Setter Property="MinWidth" Value="154" />
+      <Setter Property="Background" Value="{DynamicResource Panel}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Stroke}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ContextMenu">
+            <AdornerDecorator>
+              <Border x:Name="MenuFrame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="1" CornerRadius="9" Padding="4">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False">
+                  <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle" />
+                </ScrollViewer>
+              </Border>
+            </AdornerDecorator>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="ThemedMenuSeparator" TargetType="Separator">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Separator">
+            <Border Height="1" Background="{DynamicResource Stroke}" Margin="7,4" />
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="FlatMenuItem" TargetType="MenuItem" BasedOn="{StaticResource PopupText}">
+      <Setter Property="FontSize" Value="{DynamicResource MenuFontSize}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Padding" Value="9,5" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="MenuItem">
+            <Border x:Name="MenuSurface" Background="Transparent" Margin="0,1" Padding="{TemplateBinding Padding}" CornerRadius="5">
+              <DockPanel>
+                <Path x:Name="MenuCheck" DockPanel.Dock="Left" Data="M 0,4 L 4,8 L 11,0" Stroke="{DynamicResource Accent}"
+                      StrokeThickness="1.6" VerticalAlignment="Center" Width="13" Margin="0,0,6,0" Visibility="Collapsed" />
+                <local:NativeLabelPresenter x:Name="MenuShortcut" DockPanel.Dock="Right" Margin="18,0,0,0" VerticalAlignment="Center"
+                      Content="{TemplateBinding InputGestureText}" TextElement.Foreground="{DynamicResource Muted}" />
+                <local:NativeLabelPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
+              </DockPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="IsHighlighted" Value="True" />
+                  <Condition Property="IsEnabled" Value="True" />
+                </MultiTrigger.Conditions>
+                <Setter TargetName="MenuSurface" Property="Background" Value="{DynamicResource Hover}" />
+              </MultiTrigger>
+              <Trigger Property="InputGestureText" Value="">
+                <Setter TargetName="MenuShortcut" Property="Visibility" Value="Collapsed" />
+              </Trigger>
+              <Trigger Property="IsCheckable" Value="True">
+                <Setter TargetName="MenuCheck" Property="Visibility" Value="Hidden" />
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="MenuCheck" Property="Visibility" Value="Visible" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource PopupText}">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="9,6" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBoxItem">
+            <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <local:NativeLabelPresenter />
             </Border>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
       <Style.Triggers>
+        <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource Selected}" /></Trigger>
+        <Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="{DynamicResource Hover}" /></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource Muted}" /></Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="Background" Value="{DynamicResource Panel}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlStroke}" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="MaxDropDownHeight" Value="280" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBox">
+            <Grid>
+              <ToggleButton Focusable="False" ClickMode="Press" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" Foreground="{TemplateBinding Foreground}"
+                            IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="ComboSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1" CornerRadius="8">
+                      <Path Data="M 0,0 L 4,4 L 8,0" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.3"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="ComboSurface" Property="Background" Value="{DynamicResource Hover}" />
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <local:NativeLabelPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" Margin="10,3,27,3"
+                                VerticalAlignment="Center" IsHitTestVisible="False" />
+              <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True">
+                <Border MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                        Background="{DynamicResource Panel}" BorderBrush="{DynamicResource ControlStroke}" BorderThickness="1"
+                        CornerRadius="7" Margin="0,3,0,0" Padding="3">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+                  </ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="Background" Value="{DynamicResource FocusSurface}" /></Trigger>
+        <Trigger Property="IsDropDownOpen" Value="True"><Setter Property="Background" Value="{DynamicResource Selected}" /></Trigger>
+        <Trigger Property="IsEnabled" Value="False">
+          <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+          <Setter Property="Background" Value="{DynamicResource DisabledSurface}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource Stroke}" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="Background" Value="{DynamicResource Inset}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="14,7" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="FontWeight" Value="Normal" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+              <local:NativeLabelPresenter TextElement.Foreground="{TemplateBinding Foreground}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True" />
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Background" Value="{DynamicResource FocusSurface}" /></Trigger>
         <Trigger Property="IsMouseOver" Value="True">
-          <Setter Property="Background" Value="{StaticResource Hover}" />
-          <Setter Property="BorderBrush" Value="{StaticResource HoverStroke}" />
-          <Setter Property="Foreground" Value="{StaticResource AccentHover}" />
+          <Setter Property="Background" Value="{DynamicResource Hover}" />
+          <Setter Property="Foreground" Value="{DynamicResource AccentHover}" />
         </Trigger>
         <Trigger Property="IsPressed" Value="True">
-          <Setter Property="Background" Value="{StaticResource Pressed}" />
-          <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+          <Setter Property="Background" Value="{DynamicResource Pressed}" />
         </Trigger>
         <Trigger Property="IsEnabled" Value="False">
-          <Setter Property="Background" Value="{StaticResource DisabledSurface}" />
-          <Setter Property="BorderBrush" Value="{StaticResource Stroke}" />
-          <Setter Property="Foreground" Value="{StaticResource Muted}" />
+          <Setter Property="Background" Value="{DynamicResource DisabledSurface}" />
+          <Setter Property="Foreground" Value="{DynamicResource Muted}" />
           <Setter Property="Cursor" Value="Arrow" />
         </Trigger>
       </Style.Triggers>
     </Style>
     <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Background" Value="{StaticResource Accent}" />
-      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
-      <Setter Property="Foreground" Value="{StaticResource OnAccent}" />
-      <Setter Property="MinHeight" Value="43" />
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="FontWeight" Value="SemiBold" />
       <Style.Triggers>
+        <Trigger Property="IsKeyboardFocused" Value="True">
+          <Setter Property="Background" Value="{DynamicResource AccentHover}" />
+          <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+        </Trigger>
         <MultiTrigger>
           <MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True" /><Condition Property="IsEnabled" Value="True" /></MultiTrigger.Conditions>
-          <Setter Property="Background" Value="{StaticResource AccentHover}" />
-          <Setter Property="BorderBrush" Value="{StaticResource AccentHover}" />
-          <Setter Property="Foreground" Value="{StaticResource OnAccent}" />
+          <Setter Property="Background" Value="{DynamicResource AccentHover}" />
+          <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
         </MultiTrigger>
         <Trigger Property="IsPressed" Value="True">
-          <Setter Property="Background" Value="{StaticResource AccentPressed}" />
-          <Setter Property="BorderBrush" Value="{StaticResource AccentPressed}" />
-          <Setter Property="Foreground" Value="{StaticResource OnAccent}" />
+          <Setter Property="Background" Value="{DynamicResource AccentPressed}" />
+          <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="Destructive" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="{DynamicResource ErrorSurface}" />
+      <Setter Property="Foreground" Value="{DynamicResource Error}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Style.Triggers>
+        <Trigger Property="IsKeyboardFocused" Value="True">
+          <Setter Property="Background" Value="{DynamicResource ErrorHover}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource Error}" />
+        </Trigger>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="{DynamicResource ErrorHover}" />
+          <Setter Property="Foreground" Value="{DynamicResource Error}" />
+        </Trigger>
+        <Trigger Property="IsPressed" Value="True">
+          <Setter Property="BorderBrush" Value="{DynamicResource Error}" />
         </Trigger>
       </Style.Triggers>
     </Style>
     <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
       <Setter Property="Padding" Value="9,6" />
       <Setter Property="MinHeight" Value="33" />
+      <Style.Triggers>
+        <Trigger Property="IsEnabled" Value="False">
+          <Setter Property="Background" Value="Transparent"/>
+          <Setter Property="Opacity" Value="0.55"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="AddressAction" TargetType="Button" BasedOn="{StaticResource Quiet}">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="ToolTip" Value="点击复制 IP" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding AddressCopied}" Value="True">
+          <Setter Property="Foreground" Value="{DynamicResource Success}" />
+          <Setter Property="Background" Value="{DynamicResource ReadySurface}" />
+          <Setter Property="ToolTip" Value="已复制 IP" />
+          <Setter Property="AutomationProperties.ItemStatus" Value="已复制 IP" />
+        </DataTrigger>
+      </Style.Triggers>
     </Style>
     <Style x:Key="DetailAction" TargetType="Button" BasedOn="{StaticResource Quiet}">
-      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    </Style>
+    <Style x:Key="LinkAction" TargetType="Button" BasedOn="{StaticResource Quiet}">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+    </Style>
+    <Style x:Key="DisclosureAction" TargetType="Button" BasedOn="{StaticResource DetailAction}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border CornerRadius="9" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <DockPanel>
+                <Path x:Name="Chevron" DockPanel.Dock="Right" Data="M0,0 L4,4 8,0" StrokeThickness="1.5"
+                      Stroke="{TemplateBinding Foreground}" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      StrokeLineJoin="Round" VerticalAlignment="Center" RenderTransformOrigin=".5,.5" Margin="8,0,2,0"/>
+                <local:NativeLabelPresenter TextElement.Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center"/>
+              </DockPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Tag" Value="Expanded">
+                <Setter TargetName="Chevron" Property="RenderTransform">
+                  <Setter.Value><RotateTransform Angle="180"/></Setter.Value>
+                </Setter>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="CompactAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+      <Setter Property="Background" Value="{DynamicResource Panel}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Stroke}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontSize" Value="{DynamicResource UiCaptionSize}"/>
+      <Setter Property="Padding" Value="9,4"/>
+      <Setter Property="MinHeight" Value="28"/>
     </Style>
     <Style TargetType="RadioButton">
-      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
       <Setter Property="Padding" Value="12,8" />
       <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyFocus}" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Tab" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="7" Padding="{TemplateBinding Padding}">
-              <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Border x:Name="Tab" Background="Transparent" CornerRadius="7" Padding="{TemplateBinding Padding}" Margin="1,0">
+              <local:NativeLabelPresenter TextElement.Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Tab" Property="Background" Value="{StaticResource Selected}" />
-                <Setter TargetName="Tab" Property="BorderBrush" Value="{StaticResource SelectedStroke}" />
-                <Setter Property="Foreground" Value="{StaticResource AccentHover}" />
+                <Setter TargetName="Tab" Property="Background" Value="{DynamicResource Selected}" />
+                <Setter Property="Foreground" Value="{DynamicResource AccentHover}" />
+                <Setter Property="FontWeight" Value="SemiBold"/>
               </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tab" Property="Background" Value="{DynamicResource FocusSurface}" /></Trigger>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Tab" Property="Background" Value="{StaticResource Hover}" />
-                <Setter TargetName="Tab" Property="BorderBrush" Value="{StaticResource HoverStroke}" />
-                <Setter Property="Foreground" Value="{StaticResource AccentHover}" />
+                <Setter TargetName="Tab" Property="Background" Value="{DynamicResource Hover}" />
+                <Setter Property="Foreground" Value="{DynamicResource AccentHover}" />
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Tab" Property="Background" Value="{StaticResource Pressed}" />
-                <Setter TargetName="Tab" Property="BorderBrush" Value="{StaticResource Accent}" />
+                <Setter TargetName="Tab" Property="Background" Value="{DynamicResource Pressed}" />
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Foreground" Value="{StaticResource Muted}" />
+                <Setter Property="Foreground" Value="{DynamicResource Muted}" />
                 <Setter Property="Cursor" Value="Arrow" />
               </Trigger>
             </ControlTemplate.Triggers>
@@ -159,35 +384,34 @@
       </Setter>
     </Style>
     <Style TargetType="ListBoxItem">
-      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
       <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="Padding" Value="9,6" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyFocus}" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
-            <Border x:Name="Row" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}" Margin="3,3,4,3">
+            <Border x:Name="Row" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}" Margin="0,2,3,2">
               <Grid>
-                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" Margin="0,0,18,0" />
-                <Path x:Name="SelectedMark" Data="M 0,4 L 4,8 L 11,0" Stroke="{StaticResource Accent}" StrokeThickness="2"
+                <local:NativeLabelPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" Margin="0,0,18,0" />
+                <Path x:Name="SelectedMark" Data="M 0,4 L 4,8 L 11,0" Stroke="{DynamicResource Accent}" StrokeThickness="2"
                       Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Center" IsHitTestVisible="False" />
               </Grid>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsSelected" Value="True">
-                <Setter TargetName="Row" Property="Background" Value="{StaticResource Selected}" />
-                <Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource SelectedStroke}" />
+                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Selected}" />
                 <Setter TargetName="SelectedMark" Property="Visibility" Value="Visible" />
               </Trigger>
               <MultiTrigger>
                 <MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True" /><Condition Property="IsEnabled" Value="True" /></MultiTrigger.Conditions>
-                <Setter TargetName="Row" Property="Background" Value="{StaticResource Hover}" />
-                <Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource HoverStroke}" />
+                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}" />
               </MultiTrigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource FocusSurface}"/></Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Cursor" Value="Arrow" />
               </Trigger>
@@ -197,70 +421,117 @@
       </Setter>
     </Style>
     <Style TargetType="ListBox">
-      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
       <Setter Property="Background" Value="Transparent" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
       <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBox">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" Padding="1" SnapsToDevicePixels="True">
+              <ScrollViewer Focusable="False" Padding="{TemplateBinding Padding}">
+                <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+              </ScrollViewer>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ProgressBar">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+      <Setter Property="Background" Value="{DynamicResource Stroke}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ProgressBar">
+            <Grid ClipToBounds="True">
+              <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="3"/>
+              <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="3" HorizontalAlignment="Left"/>
+              <Grid x:Name="BusyMark" Visibility="Collapsed">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Border Grid.Column="1" CornerRadius="3" Background="{TemplateBinding Foreground}"/>
+              </Grid>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsIndeterminate" Value="True">
+                <Setter TargetName="BusyMark" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="PART_Indicator" Property="Visibility" Value="Hidden"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style TargetType="ScrollBar">
       <Setter Property="Width" Value="10" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ScrollBar">
-            <Track x:Name="PART_Track" IsDirectionReversed="True" Margin="3,3,1,3">
+            <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="True" Margin="3,3,1,3">
               <Track.Thumb>
                 <Thumb>
                   <Thumb.Template>
                     <ControlTemplate TargetType="Thumb">
-                      <Border x:Name="ThumbFill" Background="{StaticResource ControlStroke}" CornerRadius="3" />
+                      <Border x:Name="ThumbFill" Background="{DynamicResource ControlStroke}" CornerRadius="3" />
                       <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ThumbFill" Property="Background" Value="{StaticResource Accent}" /></Trigger>
-                        <Trigger Property="IsDragging" Value="True"><Setter TargetName="ThumbFill" Property="Background" Value="{StaticResource AccentHover}" /></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ThumbFill" Property="Background" Value="{DynamicResource Accent}" /></Trigger>
+                        <Trigger Property="IsDragging" Value="True"><Setter TargetName="ThumbFill" Property="Background" Value="{DynamicResource AccentHover}" /></Trigger>
                       </ControlTemplate.Triggers>
                     </ControlTemplate>
                   </Thumb.Template>
                 </Thumb>
               </Track.Thumb>
             </Track>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Orientation" Value="Horizontal">
+                <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False" />
+                <Setter TargetName="PART_Track" Property="Margin" Value="3,2,3,2" />
+              </Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
+      <Style.Triggers>
+        <Trigger Property="Orientation" Value="Horizontal">
+          <Setter Property="Width" Value="Auto" />
+          <Setter Property="Height" Value="10" />
+        </Trigger>
+      </Style.Triggers>
     </Style>
     <Style TargetType="CheckBox">
-      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
       <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyFocus}" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
             <Border x:Name="CheckFrame" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="5,3">
               <StackPanel Orientation="Horizontal">
-                <Border x:Name="Box" Width="17" Height="17" Background="{StaticResource Panel}" BorderBrush="{StaticResource ControlStroke}" BorderThickness="1" CornerRadius="4" Margin="0,0,9,0" VerticalAlignment="Center">
-                  <Path x:Name="Check" Data="M 3,7 L 6,10 L 12,4" Stroke="{StaticResource OnAccent}" StrokeThickness="1.8" Visibility="Collapsed" />
+                <Border x:Name="Box" Width="17" Height="17" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource ControlStroke}" BorderThickness="1" CornerRadius="4" Margin="0,0,9,0" VerticalAlignment="Center">
+                  <Path x:Name="Check" Data="M 3,7 L 6,10 L 12,4" Stroke="{DynamicResource OnAccent}" StrokeThickness="1.8" Visibility="Collapsed" />
                 </Border>
-                <ContentPresenter VerticalAlignment="Center" />
+                <local:NativeLabelPresenter VerticalAlignment="Center" />
               </StackPanel>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Box" Property="Background" Value="{StaticResource Accent}" />
-                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}" />
+                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent}" />
                 <Setter TargetName="Check" Property="Visibility" Value="Visible" />
               </Trigger>
               <MultiTrigger>
                 <MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True" /><Condition Property="IsEnabled" Value="True" /></MultiTrigger.Conditions>
-                <Setter TargetName="CheckFrame" Property="Background" Value="{StaticResource Hover}" />
-                <Setter TargetName="CheckFrame" Property="BorderBrush" Value="{StaticResource HoverStroke}" />
-                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}" />
+                <Setter TargetName="CheckFrame" Property="Background" Value="{DynamicResource Hover}" />
               </MultiTrigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="CheckFrame" Property="Background" Value="{DynamicResource FocusSurface}"/></Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="CheckFrame" Property="Background" Value="{StaticResource Pressed}" />
+                <Setter TargetName="CheckFrame" Property="Background" Value="{DynamicResource Pressed}" />
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Box" Property="Background" Value="{StaticResource DisabledSurface}" />
-                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Stroke}" />
-                <Setter Property="Foreground" Value="{StaticResource Muted}" />
+                <Setter TargetName="Box" Property="Background" Value="{DynamicResource DisabledSurface}" />
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Stroke}" />
+                <Setter Property="Foreground" Value="{DynamicResource Muted}" />
                 <Setter Property="Cursor" Value="Arrow" />
               </Trigger>
             </ControlTemplate.Triggers>
@@ -269,32 +540,32 @@
       </Setter>
     </Style>
     <Style x:Key="SearchField" TargetType="Border">
-      <Setter Property="Background" Value="{StaticResource Inset}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ControlStroke}" />
+      <Setter Property="Background" Value="{DynamicResource Inset}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Stroke}" />
       <Style.Triggers>
         <MultiTrigger>
           <MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True" /><Condition Property="IsEnabled" Value="True" /></MultiTrigger.Conditions>
-          <Setter Property="Background" Value="{StaticResource Hover}" />
-          <Setter Property="BorderBrush" Value="{StaticResource HoverStroke}" />
+          <Setter Property="Background" Value="{DynamicResource Hover}" />
         </MultiTrigger>
         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-          <Setter Property="Background" Value="{StaticResource Panel}" />
-          <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+          <Setter Property="Background" Value="{DynamicResource FocusSurface}" />
         </Trigger>
       </Style.Triggers>
     </Style>
     <Style x:Key="InputField" TargetType="Control">
+      <Setter Property="local:SshContextMenu.UseTextMenu" Value="True"/>
+      <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
       <Setter Property="MinHeight" Value="36" />
       <Setter Property="Padding" Value="8,6" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="{StaticResource Ink}" />
-      <Setter Property="Background" Value="{StaticResource Panel}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ControlStroke}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="Background" Value="{DynamicResource Inset}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Stroke}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Control">
-            <Border CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+            <Border CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
               <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" Focusable="False" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
             </Border>
           </ControlTemplate>
@@ -302,53 +573,148 @@
       </Setter>
       <Style.Triggers>
         <Trigger Property="IsMouseOver" Value="True">
-          <Setter Property="Background" Value="{StaticResource Hover}" />
-          <Setter Property="BorderBrush" Value="{StaticResource HoverStroke}" />
+          <Setter Property="Background" Value="{DynamicResource Hover}" />
         </Trigger>
         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-          <Setter Property="Background" Value="{StaticResource Panel}" />
-          <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+          <Setter Property="Background" Value="{DynamicResource FocusSurface}" />
         </Trigger>
         <Trigger Property="IsEnabled" Value="False">
-          <Setter Property="Background" Value="{StaticResource DisabledSurface}" />
-          <Setter Property="BorderBrush" Value="{StaticResource Stroke}" />
+          <Setter Property="Background" Value="{DynamicResource DisabledSurface}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource Stroke}" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="WorkspaceButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="FontSize" Value="{DynamicResource UiLabelSize}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Padding" Value="13,5"/>
+      <Setter Property="MinHeight" Value="34"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Style.Triggers>
+        <Trigger Property="Tag" Value="Active">
+          <Setter Property="Background" Value="{DynamicResource Panel}"/>
+          <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+          <Setter Property="FontWeight" Value="SemiBold"/>
+        </Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Background" Value="{DynamicResource FocusSurface}"/></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+        <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource Pressed}"/></Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="CommunityButton" TargetType="Button" BasedOn="{StaticResource Quiet}">
+      <Setter Property="Background" Value="{DynamicResource HeaderSurface}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Stroke}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="{DynamicResource UiCaptionSize}"/>
+      <Setter Property="Padding" Value="9,6"/>
+    </Style>
+    <Style x:Key="StageChip" TargetType="Border">
+      <Setter Property="Padding" Value="10,5"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Style.Triggers>
+        <Trigger Property="Tag" Value="Current">
+          <Setter Property="Background" Value="{DynamicResource Selected}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="StageText" TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+      <Setter Property="FontSize" Value="{DynamicResource UiCaptionSize}"/>
+      <Style.Triggers>
+        <Trigger Property="Tag" Value="Current">
+          <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+          <Setter Property="FontWeight" Value="SemiBold"/>
+        </Trigger>
+        <Trigger Property="Tag" Value="Complete">
+          <Setter Property="Foreground" Value="{DynamicResource Success}"/>
         </Trigger>
       </Style.Triggers>
     </Style>
   </Window.Resources>
-  <Grid x:Name="LayoutRoot" Background="{StaticResource CanvasSurface}">
-    <Grid.RowDefinitions><RowDefinition Height="72" /><RowDefinition Height="*" /><RowDefinition Height="47" /></Grid.RowDefinitions>
+  <Grid x:Name="LayoutRoot" Background="{DynamicResource CanvasSurface}">
+    <Grid.RowDefinitions><RowDefinition Height="61" /><RowDefinition Height="*" /><RowDefinition Height="34" /></Grid.RowDefinitions>
 
-    <Border Grid.Row="0" BorderBrush="{StaticResource Stroke}" BorderThickness="0,0,0,1" Background="{StaticResource Panel}">
-      <DockPanel Margin="28,0" LastChildFill="True">
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
-          <Image x:Name="BrandMark" Width="42" Height="42" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality" />
-          <TextBlock Text="软路由固件安装器" FontSize="22" VerticalAlignment="Center" />
+    <Border Grid.Row="0" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,0,1" Background="{DynamicResource HeaderSurface}">
+      <Grid Margin="20,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+          <Image x:Name="BrandMark" Width="34" Height="34" Margin="0,0,9,0" RenderOptions.BitmapScalingMode="HighQuality" />
+          <TextBlock Text="路舟" FontSize="{DynamicResource UiTitleSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
         </StackPanel>
-        <Button x:Name="AboutButton" Style="{StaticResource Quiet}" DockPanel.Dock="Right" Content="关于" VerticalAlignment="Center" Margin="14,0,0,0" />
-        <StackPanel x:Name="Stages" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-          <TextBlock x:Name="TargetStage" Text="选择设备" />
-          <Path Data="M 0,0 L 4,4 L 0,8" Stroke="{StaticResource ControlStroke}" Margin="13,0" VerticalAlignment="Center" />
-          <TextBlock x:Name="ImageStage" Text="准备镜像" />
-          <Path Data="M 0,0 L 4,4 L 0,8" Stroke="{StaticResource ControlStroke}" Margin="13,0" VerticalAlignment="Center" />
-          <TextBlock x:Name="MediaStage" Text="写入介质" />
+        <Border Grid.Column="1" Style="{StaticResource SegmentedGroup}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8,0" AutomationProperties.Name="工作区">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="FirmwareButton" Style="{StaticResource WorkspaceButton}" MinWidth="92"
+                    Tag="Active" AutomationProperties.Name="刷机" AutomationProperties.ItemStatus="当前页面">
+              <StackPanel Orientation="Horizontal">
+                <Path Width="15" Height="15" Stretch="Uniform" StrokeThickness="1.45" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M2,4 H16 Q18,4 18,6 V14 Q18,16 16,16 H2 Q0,16 0,14 V6 Q0,4 2,4 Z M0,11 H18 M4,13.5 H6 M9,8 H13"
+                      Margin="0,0,7,0" VerticalAlignment="Center"/>
+                <TextBlock Text="刷机" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="SshButton" Style="{StaticResource WorkspaceButton}" MinWidth="108" Margin="2,0,0,0" AutomationProperties.Name="SSH 连接">
+              <StackPanel Orientation="Horizontal">
+                <Path Width="15" Height="15" Stretch="Uniform" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M1,4 H17 Q18,4 18,6 V14 Q18,16 16,16 H2 Q0,16 0,14 V6 Q0,4 1,4 Z M4,8 L7,10 4,12 M10,12 H14"
+                      Margin="0,0,7,0" VerticalAlignment="Center"/>
+                <TextBlock Text="SSH 连接" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Border>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button x:Name="ChannelButton" Style="{StaticResource CommunityButton}"
+                  ToolTip="打开一瓶奶油 YouTube 频道" AutomationProperties.Name="一瓶奶油 YouTube 频道">
+            <StackPanel Orientation="Horizontal">
+              <Grid Width="23" Height="18" Margin="0,0,6,0">
+                <Border Height="15" BorderBrush="#FF3040" BorderThickness="2" CornerRadius="4"/>
+                <Path HorizontalAlignment="Center" VerticalAlignment="Center" Fill="#FF3040" Data="M 0,0 L 7,4 L 0,8 Z"/>
+              </Grid>
+              <TextBlock Text="YouTube" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Button x:Name="TelegramButton" Style="{StaticResource CommunityButton}" Margin="6,0,0,0"
+                  ToolTip="打开 Telegram 社区" AutomationProperties.Name="Telegram 社区">
+            <StackPanel Orientation="Horizontal">
+              <Viewbox Width="18" Height="18" Margin="0,0,6,0">
+                <Path Stroke="#059FE4" StrokeThickness="2" StrokeLineJoin="Round"
+                      Data="M 1,11 L 22,1 L 17,22 L 9,14 Z M 9,14 L 22,1"/>
+              </Viewbox>
+              <TextBlock Text="Telegram" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Border Width="1" Height="20" Margin="12,0,6,0" Background="{DynamicResource Stroke}"/>
+          <Button x:Name="ThemeButton" Style="{StaticResource Quiet}" Content="主题 ▾" FontSize="{DynamicResource UiLabelSize}" AutomationProperties.Name="切换主题" VerticalAlignment="Center"/>
+          <Button x:Name="ConfigurationButton" Style="{StaticResource Quiet}" Content="配置 ▾" FontSize="{DynamicResource UiLabelSize}" AutomationProperties.Name="配置备份" VerticalAlignment="Center"/>
+          <Button x:Name="AboutButton" Style="{StaticResource Quiet}" Content="关于" FontSize="{DynamicResource UiLabelSize}" VerticalAlignment="Center" Margin="2,0,0,0"/>
         </StackPanel>
-      </DockPanel>
+      </Grid>
     </Border>
 
-    <Grid Grid.Row="1" Margin="28,21,28,13">
-      <Grid.ColumnDefinitions><ColumnDefinition x:Name="CatalogColumn" Width="350" /><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-      <Border Grid.Column="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="15" Padding="16,16,12,10">
+    <Grid x:Name="FirmwareWorkspace" Grid.Row="1" Margin="20,15,20,0">
+      <Grid.ColumnDefinitions><ColumnDefinition x:Name="CatalogColumn" Width="312"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Border Grid.Column="0" Background="{DynamicResource SidebarSurface}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="15,0,0,15" Padding="14,14,12,9">
         <Grid x:Name="CatalogPane">
           <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-          <TextBlock Text="设备目录" FontSize="20" Margin="1,0,0,13" />
-          <Border Grid.Row="1" Background="{StaticResource Inset}" CornerRadius="9" Padding="3" Margin="0,0,4,11">
+          <TextBlock Text="设备目录" Style="{StaticResource SectionHeading}" FontWeight="Normal" Margin="2,0,0,11" AutomationProperties.HeadingLevel="Level1"/>
+          <Border x:Name="SearchFrame" Grid.Row="1" Style="{StaticResource SearchField}" CornerRadius="9" BorderThickness="1" Margin="0,0,2,8" Height="38">
+            <Grid Margin="10,0,5,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="23"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <Path Width="14" Height="14" Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.6" VerticalAlignment="Center" HorizontalAlignment="Left" Data="M 12,7 A 5,5 0 1 1 2,7 A 5,5 0 1 1 12,7 M 11,11 L 16,16" />
+              <TextBox x:Name="SearchBox" Grid.Column="1" Background="Transparent" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Accent}" SelectionBrush="{DynamicResource HoverStroke}" BorderThickness="0" Padding="0" VerticalContentAlignment="Center" AutomationProperties.Name="搜索设备型号" />
+              <TextBlock x:Name="SearchHint" Grid.Column="1" Text="搜索型号或平台" Style="{StaticResource SecondaryText}" VerticalAlignment="Center" IsHitTestVisible="False" />
+              <TextBlock x:Name="SearchShortcut" Grid.Column="2" Text="Ctrl+F" Style="{StaticResource SecondaryText}" FontSize="{DynamicResource UiSmallTextSize}" VerticalAlignment="Center" Margin="5,0,4,0" />
+              <Button x:Name="ClearSearch" Grid.Column="2" Content="清除" Style="{StaticResource Quiet}" Visibility="Collapsed" MinHeight="28" Padding="6,2" />
+            </Grid>
+          </Border>
+          <Border Grid.Row="2" Style="{StaticResource SegmentedGroup}" Margin="0,0,2,6">
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition Width="1.35*" /></Grid.ColumnDefinitions>
               <Grid.Resources>
                 <Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}">
-                  <Setter Property="FontSize" Value="14" />
-                  <Setter Property="Padding" Value="2,9" />
+                  <Setter Property="FontSize" Value="{DynamicResource UiCaptionSize}" />
+                  <Setter Property="Padding" Value="2,6" />
                 </Style>
               </Grid.Resources>
               <RadioButton x:Name="IstoreTab" GroupName="Source" Content="iStoreOS" IsChecked="True" />
@@ -356,34 +722,24 @@
               <RadioButton x:Name="ImmortalWrtTab" Grid.Column="2" GroupName="Source" Content="ImmortalWrt" />
             </Grid>
           </Border>
-          <Border x:Name="SearchFrame" Grid.Row="2" Style="{StaticResource SearchField}" CornerRadius="8" BorderThickness="1" Margin="0,0,4,10" Height="46">
-            <Grid Margin="10,0,5,0">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-              <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource Muted}" StrokeThickness="1.6" VerticalAlignment="Center" HorizontalAlignment="Left" Data="M 12,7 A 5,5 0 1 1 2,7 A 5,5 0 1 1 12,7 M 11,11 L 16,16" />
-              <TextBox x:Name="SearchBox" Grid.Column="1" Background="Transparent" Foreground="{StaticResource Ink}" CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource HoverStroke}" BorderThickness="0" Padding="0" VerticalContentAlignment="Center" AutomationProperties.Name="搜索设备型号" />
-              <TextBlock x:Name="SearchHint" Grid.Column="1" Text="搜索型号或平台" Style="{StaticResource SecondaryText}" VerticalAlignment="Center" IsHitTestVisible="False" />
-              <TextBlock x:Name="SearchShortcut" Grid.Column="2" Text="Ctrl+F" Style="{StaticResource SecondaryText}" VerticalAlignment="Center" Margin="5,0,4,0" />
-              <Button x:Name="ClearSearch" Grid.Column="2" Content="清除" Style="{StaticResource Quiet}" Visibility="Collapsed" MinHeight="29" Padding="6,2" />
-            </Grid>
-          </Border>
-          <DockPanel Grid.Row="3" Margin="1,0,2,5" LastChildFill="True" MinHeight="28">
+          <DockPanel Grid.Row="3" Margin="2,0,2,3" LastChildFill="True" MinHeight="27">
             <Button x:Name="SwitchSource" DockPanel.Dock="Right" Style="{StaticResource Quiet}" MinHeight="28" Padding="6,3" Visibility="Collapsed" />
-            <TextBlock x:Name="SearchCount" Style="{StaticResource SecondaryText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock x:Name="SearchCount" Style="{StaticResource SecondaryText}" FontSize="{DynamicResource UiSmallTextSize}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
           </DockPanel>
           <ListBox x:Name="DeviceList" Grid.Row="4" AutomationProperties.Name="设备搜索结果"
                    ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
                    VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
             <ListBox.ItemTemplate>
               <DataTemplate>
-                <Grid MinHeight="41">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="39" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                  <Border Width="30" Height="30" CornerRadius="7" Background="{StaticResource Inset}" HorizontalAlignment="Left">
-                    <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource Accent}" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 4,4 L 18,4 L 18,18 L 4,18 Z M 8,8 L 14,8 L 14,14 L 8,14 Z M 0,8 H 4 M 0,14 H 4 M 18,8 H 22 M 18,14 H 22 M 8,0 V 4 M 14,0 V 4 M 8,18 V 22 M 14,18 V 22" />
+                <Grid MinHeight="39">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource Panel}" HorizontalAlignment="Left">
+                    <Path Width="15" Height="15" Stretch="Uniform" Stroke="{DynamicResource Accent}" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 4,4 L 18,4 L 18,18 L 4,18 Z M 8,8 L 14,8 L 14,14 L 8,14 Z M 0,8 H 4 M 0,14 H 4 M 18,8 H 22 M 18,14 H 22 M 8,0 V 4 M 14,0 V 4 M 8,18 V 22 M 14,18 V 22" />
                   </Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" FontSize="16"
-                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" LineHeight="22" LineStackingStrategy="BlockLineHeight" MaxHeight="44" />
-                    <TextBlock Text="{Binding Detail}" Style="{StaticResource SecondaryText}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                    <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" FontSize="{DynamicResource UiLabelSize}"
+                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" LineHeight="{DynamicResource UiCatalogLineHeight}" LineStackingStrategy="BlockLineHeight" MaxHeight="{DynamicResource UiCatalogTitleHeight}" />
+                    <TextBlock Text="{Binding Detail}" Style="{StaticResource SecondaryText}" FontSize="{DynamicResource UiSmallTextSize}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                   </StackPanel>
                 </Grid>
               </DataTemplate>
@@ -393,52 +749,77 @@
         </Grid>
       </Border>
 
-      <Border Grid.Column="2" Background="{StaticResource Workspace}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="15" ClipToBounds="True">
+      <Border Grid.Column="1" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,1,1" CornerRadius="0,15,15,0" ClipToBounds="True">
         <Grid>
-          <Grid x:Name="Welcome" Margin="25">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <Border Padding="18,9" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,0,1">
+            <DockPanel>
+              <Button x:Name="DownloadedImagesButton" DockPanel.Dock="Right" Content="已下载镜像" Style="{StaticResource CompactAction}"
+                      Margin="8,0,0,0" AutomationProperties.Name="管理已下载镜像"/>
+            <StackPanel x:Name="Stages" Orientation="Horizontal" AutomationProperties.Name="刷机进度">
+              <Border Style="{StaticResource StageChip}"><TextBlock x:Name="TargetStage" Style="{StaticResource StageText}" Text="选择设备"/></Border>
+              <Path Data="M0,0 L4,4 0,8" Stroke="{DynamicResource ControlStroke}" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="5,0"/>
+              <Border Style="{StaticResource StageChip}"><TextBlock x:Name="ImageStage" Style="{StaticResource StageText}" Text="准备镜像"/></Border>
+              <Path Data="M0,0 L4,4 0,8" Stroke="{DynamicResource ControlStroke}" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="5,0"/>
+              <Border Style="{StaticResource StageChip}"><TextBlock x:Name="MediaStage" Style="{StaticResource StageText}" Text="写入介质"/></Border>
+            </StackPanel>
+            </DockPanel>
+          </Border>
+          <Grid x:Name="Welcome" Grid.Row="1" Margin="24">
             <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
             <StackPanel Grid.Row="1" HorizontalAlignment="Center">
-              <Viewbox Width="320" Height="128" HorizontalAlignment="Center" Margin="0,0,0,14">
-                <Canvas Width="355" Height="142" IsHitTestVisible="False" AutomationProperties.Name="设备镜像通过读卡器写入启动介质的示意图">
-                  <Path Stroke="{StaticResource ControlStroke}" StrokeThickness="1.3" Data="M 24,80 H 91 L 119,52 H 152 M 249,71 H 282 L 309,100 H 337 M 26,99 H 100 L 120,79 H 138 M 241,100 H 284 L 306,122 H 337" />
-                  <Path Stroke="{StaticResource SelectedStroke}" StrokeThickness="1.4" StrokeDashArray="3 4" Data="M 44,55 H 100 L 122,33 H 161 M 236,56 H 283 L 312,27 H 337" />
-                  <Ellipse Canvas.Left="20" Canvas.Top="76" Width="7" Height="7" Fill="{StaticResource HoverStroke}" /><Ellipse Canvas.Left="332" Canvas.Top="24" Width="7" Height="7" Fill="{StaticResource HoverStroke}" /><Ellipse Canvas.Left="334" Canvas.Top="118" Width="7" Height="7" Fill="{StaticResource HoverStroke}" />
-                  <Border Canvas.Left="128" Canvas.Top="24" Width="114" Height="98" Background="{StaticResource Selected}" BorderBrush="{StaticResource SelectedStroke}" BorderThickness="1.3" CornerRadius="15">
-                    <Path Width="63" Height="56" Stretch="Uniform" Stroke="{StaticResource Accent}" StrokeThickness="1.55" Data="M 1,3 Q 1,1 3,1 H 45 Q 47,1 47,3 V 32 Q 47,34 45,34 H 3 Q 1,34 1,32 Z M 8,9 H 17 V 18 H 8 Z M 22,9 H 31 V 18 H 22 Z M 36,9 H 40 M 36,14 H 40 M 8,26 H 12 M 17,26 H 21 M 26,26 H 30" />
+              <Viewbox Width="214" Height="126" HorizontalAlignment="Center" Margin="0,0,0,21" IsHitTestVisible="False">
+                <Canvas Width="214" Height="126">
+                  <Ellipse Canvas.Left="18" Canvas.Top="8" Width="178" Height="106" Fill="{DynamicResource Selected}" Opacity="0.55"/>
+                  <Border Canvas.Left="51" Canvas.Top="16" Width="90" Height="86" CornerRadius="19"
+                          Background="{DynamicResource Inset}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" RenderTransformOrigin=".5,.5">
+                    <Border.RenderTransform><RotateTransform Angle="-11"/></Border.RenderTransform>
                   </Border>
-                  <Border Canvas.Left="224" Canvas.Top="76" Width="48" Height="57" CornerRadius="9" Background="{StaticResource Panel}" BorderBrush="{StaticResource SelectedStroke}" BorderThickness="1.2">
-                    <Path Width="23" Height="30" Stretch="Uniform" Stroke="{StaticResource Accent}" StrokeThickness="1.5" Data="M 2,1 H 11 L 17,7 V 24 H 2 Z M 6,4 V 10 M 9,4 V 10 M 12,6 V 10" />
+                  <Border Canvas.Left="61" Canvas.Top="18" Width="94" Height="88" CornerRadius="19"
+                          Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1">
+                    <Path Width="49" Height="41" Stretch="Uniform" Stroke="{DynamicResource Accent}" StrokeThickness="2"
+                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          Data="M5,13 H39 Q43,13 43,17 V30 Q43,34 39,34 H5 Q1,34 1,30 V17 Q1,13 5,13 Z M7,13 L13,3 H31 L37,13 M1,25 H43 M8,29.5 H9 M14,29.5 H15"/>
+                  </Border>
+                  <Border Canvas.Left="136" Canvas.Top="74" Width="49" Height="42" CornerRadius="11"
+                          Background="{DynamicResource Selected}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1">
+                    <Path Width="18" Height="23" Stretch="Uniform" Stroke="{DynamicResource Accent}" StrokeThickness="1.7"
+                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          Data="M2,1 H10 L16,7 V22 H2 Z M6,4 V9 M9,4 V9 M12,6 V9"/>
                   </Border>
                 </Canvas>
               </Viewbox>
-              <TextBlock Text="制作启动介质" FontSize="32" TextAlignment="Center" />
-              <TextBlock Text="在左侧搜索或选择设备，查看适合它的启动镜像。" Style="{StaticResource SecondaryText}" FontSize="16" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,25" />
-              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                <Button x:Name="R4SShortcut" Content="查找 NanoPi R4S" Margin="0,0,10,0" />
-                <Button x:Name="X86Shortcut" Content="查找 x86-64" />
+              <TextBlock Text="制作启动介质" FontSize="{DynamicResource UiWelcomeTitleSize}" FontWeight="Normal" TextAlignment="Center" AutomationProperties.HeadingLevel="Level1"/>
+              <TextBlock Text="选择设备，查看对应的官方固件。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,7,0,19"/>
+              <Button x:Name="SearchDevicesButton" Content="搜索设备" Style="{StaticResource Primary}" FontWeight="Normal" MinWidth="126" HorizontalAlignment="Center" ToolTip="Ctrl+F"/>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
+                <Button x:Name="R4SShortcut" Content="NanoPi R4S" Style="{StaticResource Quiet}" FontSize="{DynamicResource UiCaptionSize}" AutomationProperties.Name="查找 NanoPi R4S"/>
+                <Button x:Name="X86Shortcut" Content="通用 x86-64" Style="{StaticResource Quiet}" FontSize="{DynamicResource UiCaptionSize}" Margin="6,0,0,0" AutomationProperties.Name="查找通用 x86-64"/>
               </StackPanel>
             </StackPanel>
           </Grid>
 
-          <Grid x:Name="SelectionPane" Visibility="Collapsed" TextOptions.TextRenderingMode="Grayscale">
+          <Grid x:Name="SelectionPane" Grid.Row="1" Visibility="Collapsed">
             <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <ScrollViewer x:Name="SelectionScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <StackPanel Margin="23,17,24,17">
                 <DockPanel LastChildFill="True">
-                  <Button x:Name="GuideButton" Style="{StaticResource DetailAction}" DockPanel.Dock="Right" Content="官方安装说明" VerticalAlignment="Top" Margin="8,0,0,0" />
-                  <TextBlock x:Name="ModelTitle" TextWrapping="Wrap" FontSize="28" Margin="0,3,0,0" />
+                  <Button x:Name="GuideButton" Style="{StaticResource LinkAction}" DockPanel.Dock="Right" Content="官方安装说明" VerticalAlignment="Top" Margin="8,0,0,0" />
+                  <TextBlock x:Name="ModelTitle" TextWrapping="Wrap" FontSize="{DynamicResource UiPageTitleSize}" FontWeight="SemiBold" Margin="0,2,0,0" AutomationProperties.HeadingLevel="Level1"/>
                 </DockPanel>
-                <TextBlock x:Name="ModelDetails" Style="{StaticResource DetailText}" TextWrapping="Wrap" Margin="0,8,0,15" />
+                <TextBlock x:Name="ModelDetails" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,14" />
                 <StackPanel x:Name="BootPanel" Margin="0,0,0,14" Visibility="Collapsed">
-                  <TextBlock Text="目标启动方式" Margin="0,0,0,7" />
-                  <StackPanel Orientation="Horizontal" Background="{StaticResource Inset}" HorizontalAlignment="Left">
-                    <RadioButton x:Name="UefiOption" GroupName="BootMode" Content="UEFI" MinWidth="98" />
-                    <RadioButton x:Name="BiosOption" GroupName="BootMode" Content="传统 BIOS" MinWidth="98" />
-                  </StackPanel>
+                  <TextBlock Text="目标启动方式" Margin="0,0,0,6" />
+                  <Border Style="{StaticResource SegmentedGroup}" HorizontalAlignment="Left">
+                    <StackPanel Orientation="Horizontal">
+                      <RadioButton x:Name="UefiOption" GroupName="BootMode" Content="UEFI" MinWidth="91" Padding="8,5"/>
+                      <RadioButton x:Name="BiosOption" GroupName="BootMode" Content="传统 BIOS" MinWidth="91" Padding="8,5"/>
+                    </StackPanel>
+                  </Border>
                 </StackPanel>
-                <Border Height="1" Background="{StaticResource Stroke}" />
-                <TextBlock x:Name="ImageHeading" Text="启动镜像" FontSize="19" Margin="0,13,0,6" />
-                <TextBlock x:Name="ImageHelp" Style="{StaticResource DetailText}" TextWrapping="Wrap" Margin="0,0,0,9" />
+                <Border Height="1" Background="{DynamicResource Stroke}" />
+                <TextBlock x:Name="ImageHeading" Text="启动镜像" Style="{StaticResource SectionHeading}" Margin="0,13,0,6" />
+                <TextBlock x:Name="ImageHelp" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,7" />
                 <ListBox x:Name="ImageList" Margin="-3,0,-4,10" AutomationProperties.Name="可用启动镜像" MaxHeight="220">
                   <ListBox.ItemTemplate>
                     <DataTemplate>
@@ -446,7 +827,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                         <StackPanel>
-                          <TextBlock Text="{Binding Title}" FontSize="16" Margin="0,0,0,4" />
+                          <TextBlock Text="{Binding Title}" FontSize="{DynamicResource UiBodySize}" FontWeight="SemiBold" Margin="0,0,0,4" />
                           <TextBlock Text="{Binding FormatHelp}" TextWrapping="Wrap" Margin="0,0,0,4">
                             <TextBlock.Style>
                               <Style TargetType="TextBlock" BasedOn="{StaticResource DetailText}">
@@ -465,44 +846,44 @@
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
-                <Border x:Name="PreparePanel" Background="{StaticResource Inset}" BorderBrush="{StaticResource ControlStroke}" BorderThickness="1" CornerRadius="10" Padding="12" AllowDrop="True" Visibility="Collapsed">
+                <Border x:Name="PreparePanel" Background="{DynamicResource Inset}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="12" AllowDrop="True" Visibility="Collapsed">
                   <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                     <DockPanel LastChildFill="True">
                       <Button x:Name="DownloadButton" DockPanel.Dock="Right" Content="下载并校验" Style="{StaticResource Primary}" Margin="12,0,0,0" />
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="DropTitle" Text="已有镜像？拖到这里" />
-                        <Button x:Name="ImportButton" Content="选择本地文件" Style="{StaticResource DetailAction}" HorizontalAlignment="Left" Margin="-5,0,0,0" Padding="5,3" MinHeight="28" />
+                        <Button x:Name="ImportButton" Content="选择本地文件" Style="{StaticResource LinkAction}" HorizontalAlignment="Left" Margin="-5,0,0,0" Padding="5,3" MinHeight="28" />
                       </StackPanel>
                     </DockPanel>
                     <Grid x:Name="PrepareProgressRow" Grid.Row="1" Margin="0,9,0,0" Visibility="Collapsed">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                      <Grid VerticalAlignment="Center" Height="5" Background="{StaticResource Stroke}" ClipToBounds="True" x:Name="ProgressTrack">
-                        <Rectangle x:Name="ProgressFill" Width="0" HorizontalAlignment="Left" Fill="{StaticResource Accent}" RadiusX="2" RadiusY="2" />
+                      <Grid VerticalAlignment="Center" Height="5" Background="{DynamicResource Stroke}" ClipToBounds="True" x:Name="ProgressTrack">
+                        <Rectangle x:Name="ProgressFill" Width="0" HorizontalAlignment="Left" Fill="{DynamicResource Accent}" RadiusX="2" RadiusY="2" />
                       </Grid>
                       <TextBlock x:Name="PercentLabel" Grid.Column="1" Style="{StaticResource SecondaryText}" Margin="10,0,1,0" MinWidth="39" TextAlignment="Right" />
                     </Grid>
                   </Grid>
                 </Border>
                 <TextBlock x:Name="MediaHint" Style="{StaticResource DetailText}" TextWrapping="Wrap" Margin="0,11,0,0" />
-                <Border x:Name="FirstBootPane" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="10" Background="{StaticResource Inset}" Margin="0,15,0,0" Visibility="Collapsed">
+                <Border x:Name="FirstBootPane" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="10" Background="{DynamicResource Inset}" Margin="0,15,0,0" Visibility="Collapsed">
                   <StackPanel>
-                    <Button x:Name="FirstBootToggle" Style="{StaticResource DetailAction}" HorizontalContentAlignment="Left" Padding="12,7" MinHeight="42"
+                    <Button x:Name="FirstBootToggle" Style="{StaticResource DisclosureAction}" HorizontalContentAlignment="Left" Padding="12,7" MinHeight="42"
                             Content="首次启动设置 · 内网地址与密码" AutomationProperties.Name="展开首次启动设置" />
                     <StackPanel x:Name="FirstBootFields" Margin="12,0,12,12" Visibility="Collapsed">
                       <TextBlock Text="内网管理地址" Margin="0,2,0,4" />
                       <TextBox x:Name="FirstBootAddress" Style="{StaticResource InputField}" AutomationProperties.Name="内网管理地址及 CIDR 前缀"
-                               ToolTip="示例 192.168.8.1/24，只填地址时使用 /24" CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource HoverStroke}" />
+                               ToolTip="示例 192.168.8.1/24，只填地址时使用 /24" CaretBrush="{DynamicResource Accent}" SelectionBrush="{DynamicResource HoverStroke}" />
                       <TextBlock Text="可选，格式如 192.168.8.1/24。" Style="{StaticResource DetailText}" Margin="0,4,0,9" />
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <StackPanel>
                           <TextBlock Text="后台密码" Margin="0,0,0,4" />
-                          <PasswordBox x:Name="FirstBootPassword" Style="{StaticResource InputField}" AutomationProperties.Name="新的后台密码" CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource HoverStroke}" />
+                          <PasswordBox x:Name="FirstBootPassword" Style="{StaticResource InputField}" AutomationProperties.Name="新的后台密码" CaretBrush="{DynamicResource Accent}" SelectionBrush="{DynamicResource HoverStroke}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2">
                           <TextBlock Text="确认密码" Margin="0,0,0,4" />
-                          <PasswordBox x:Name="FirstBootConfirmation" Style="{StaticResource InputField}" AutomationProperties.Name="确认后台密码" CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource HoverStroke}" />
+                          <PasswordBox x:Name="FirstBootConfirmation" Style="{StaticResource InputField}" AutomationProperties.Name="确认后台密码" CaretBrush="{DynamicResource Accent}" SelectionBrush="{DynamicResource HoverStroke}" />
                         </StackPanel>
                       </Grid>
                       <StackPanel x:Name="FirstBootBroadband" Margin="0,12,0,0" Visibility="Collapsed">
@@ -513,12 +894,12 @@
                             <StackPanel>
                               <TextBlock Text="宽带账号" Margin="0,0,0,4" />
                               <TextBox x:Name="PppoeUser" Style="{StaticResource InputField}" AutomationProperties.Name="运营商宽带账号"
-                                       CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource HoverStroke}" />
+                                       CaretBrush="{DynamicResource Accent}" SelectionBrush="{DynamicResource HoverStroke}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                               <TextBlock Text="拨号密码" Margin="0,0,0,4" />
                               <PasswordBox x:Name="PppoePassword" Style="{StaticResource InputField}" AutomationProperties.Name="运营商拨号密码"
-                                           CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource HoverStroke}" />
+                                           CaretBrush="{DynamicResource Accent}" SelectionBrush="{DynamicResource HoverStroke}" />
                             </StackPanel>
                           </Grid>
                           <TextBlock Text="拨号凭据会写入介质。上级光猫已拨号时，请关闭此选项。"
@@ -531,7 +912,7 @@
                 </Border>
               </StackPanel>
             </ScrollViewer>
-            <Border x:Name="WritePanel" Grid.Row="1" BorderBrush="{StaticResource Stroke}" BorderThickness="0,1,0,0" Background="{StaticResource Panel}" CornerRadius="0,0,14,14" Padding="22,12,22,12" Visibility="Collapsed">
+            <Border x:Name="WritePanel" Grid.Row="1" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0" Background="{DynamicResource Panel}" CornerRadius="0,0,14,14" Padding="22,12,22,12" Visibility="Collapsed">
               <StackPanel>
                 <TextBlock x:Name="WriteHint" Style="{StaticResource DetailText}" Text="镜像校验通过后可以写入。" TextWrapping="Wrap" />
                 <StackPanel x:Name="MediaControls" Visibility="Collapsed">
@@ -544,32 +925,32 @@
                     <Button x:Name="WriteButton" DockPanel.Dock="Right" Content="开始写入" Style="{StaticResource Primary}"
                             Margin="12,0,0,0" MinWidth="100" IsEnabled="False" />
                     <CheckBox x:Name="Confirmed" IsEnabled="False" VerticalAlignment="Center">
-                      <TextBlock Text="已核对机型，同意清空所选介质" TextWrapping="Wrap" />
+                      <TextBlock Text="已核对机型，同意清理旧分区并写入所选介质" TextWrapping="Wrap" />
                     </CheckBox>
                   </DockPanel>
                   <StackPanel x:Name="MediaProgressRow" Margin="0,8,0,0" Visibility="Collapsed">
-                    <ProgressBar x:Name="MediaProgress" Height="5" Maximum="100" Foreground="{StaticResource Accent}"
+                    <ProgressBar x:Name="MediaProgress" Height="5" Maximum="100" Foreground="{DynamicResource Accent}"
                                  AutomationProperties.Name="介质写入和校验进度" />
                     <TextBlock x:Name="MediaStatus" Margin="0,4,0,0" Style="{StaticResource SecondaryText}"
                                AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
                   </StackPanel>
                 </StackPanel>
-                <Border x:Name="WriteComplete" Visibility="Collapsed" Background="{StaticResource ReadySurface}"
-                        BorderBrush="{StaticResource Success}" BorderThickness="1" CornerRadius="10" Padding="15,12">
+                <Border x:Name="WriteComplete" Visibility="Collapsed" Background="{DynamicResource ReadySurface}"
+                        BorderBrush="{DynamicResource Success}" BorderThickness="1" CornerRadius="10" Padding="15,12">
                   <Grid>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="Auto" />
                       <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid Width="36" Height="36" Margin="0,2,12,0" VerticalAlignment="Top" IsHitTestVisible="False">
-                      <Ellipse Fill="{StaticResource Success}" />
-                      <Path Data="M 0,8 L 6,14 L 17,2" Stroke="{StaticResource OnAccent}" StrokeThickness="2.7"
+                      <Ellipse Fill="{DynamicResource Success}" />
+                      <Path Data="M 0,8 L 6,14 L 17,2" Stroke="{DynamicResource OnAccent}" StrokeThickness="2.7"
                             StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                             HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                     <StackPanel Grid.Column="1">
-                      <TextBlock Text="写入完成" Foreground="{StaticResource Success}"
-                                 FontSize="25" AutomationProperties.HeadingLevel="Level2" />
+                      <TextBlock Text="写入完成" Foreground="{DynamicResource Success}"
+                                 FontSize="{DynamicResource UiLargeTitleSize}" AutomationProperties.HeadingLevel="Level2" />
                       <TextBlock x:Name="CompleteDisk" Margin="0,4,0,0" TextWrapping="Wrap" />
                       <TextBlock x:Name="CompleteStep" Style="{StaticResource SecondaryText}" Margin="0,5,0,0" TextWrapping="Wrap" />
                       <TextBlock x:Name="CompleteAddress" Style="{StaticResource SecondaryText}" Margin="0,3,0,0" TextWrapping="Wrap" />
@@ -578,6 +959,7 @@
                       <WrapPanel Margin="0,9,0,0">
                         <Button x:Name="EjectMedia" Content="安全弹出" Style="{StaticResource Primary}" MinWidth="99" Margin="0,0,8,4" />
                         <Button x:Name="RepeatWrite" Content="再写一份" Margin="0,0,0,4" />
+                        <Button x:Name="ConnectWrittenRouter" Content="启动后连接 SSH" Margin="8,0,0,4" />
                       </WrapPanel>
                     </StackPanel>
                   </Grid>
@@ -589,11 +971,14 @@
       </Border>
     </Grid>
 
-    <DockPanel Grid.Row="2" Margin="28,0" LastChildFill="True">
-      <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="取消准备" Style="{StaticResource Quiet}" Margin="0,0,0,5" Visibility="Collapsed" />
-      <TextBlock x:Name="CatalogStamp" DockPanel.Dock="Right" Style="{StaticResource SecondaryText}" VerticalAlignment="Center" Margin="16,0,0,5" />
-      <Ellipse x:Name="StatusDot" DockPanel.Dock="Left" Width="7" Height="7" Fill="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,9,5" />
-      <TextBlock x:Name="StatusText" Style="{StaticResource SecondaryText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,0,5" AutomationProperties.LiveSetting="Polite" />
+    <ContentControl x:Name="SshWorkspace" Grid.Row="1" Grid.RowSpan="2" Margin="20,15,20,15"
+                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed" Focusable="False" />
+
+    <DockPanel x:Name="FirmwareFooter" Grid.Row="2" Margin="23,0" LastChildFill="True">
+      <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="取消准备" Style="{StaticResource Quiet}" FontSize="{DynamicResource UiCaptionSize}" MinHeight="28" Margin="8,0,0,0" Visibility="Collapsed" />
+      <TextBlock x:Name="CatalogStamp" DockPanel.Dock="Right" Style="{StaticResource SecondaryText}" FontSize="{DynamicResource UiSmallTextSize}" VerticalAlignment="Center" Margin="14,0,0,0"/>
+      <Ellipse x:Name="StatusDot" DockPanel.Dock="Left" Width="6" Height="6" Fill="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+      <TextBlock x:Name="StatusText" Style="{StaticResource SecondaryText}" FontSize="{DynamicResource UiSmallTextSize}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
     </DockPanel>
   </Grid>
 </Window>

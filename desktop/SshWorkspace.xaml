@@ -1,0 +1,169 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid.ColumnDefinitions><ColumnDefinition Width="248"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+  <Border Background="{DynamicResource SidebarSurface}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="15,0,0,15" Padding="14,14,12,10">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <TextBlock Text="SSH 设备" Style="{DynamicResource SectionHeading}" Margin="2,0,0,11" AutomationProperties.HeadingLevel="Level1"/>
+      <Grid Grid.Row="1">
+        <ListBox x:Name="Devices" AutomationProperties.Name="已保存的 SSH 设备"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
+                 VirtualizingPanel.VirtualizationMode="Recycling">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <StackPanel AutomationProperties.Name="{Binding Name}" AutomationProperties.ItemStatus="{Binding State}">
+                <DockPanel>
+                  <Button x:Name="ConnectDevice" DockPanel.Dock="Right" Content="{Binding ActionLabel}" IsEnabled="{Binding CanToggle}"
+                          Style="{DynamicResource CompactAction}" Margin="6,0,0,0"/>
+                  <Ellipse DockPanel.Dock="Left" Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{Binding State}">
+                    <Ellipse.Style>
+                      <Style TargetType="Ellipse">
+                        <Setter Property="Fill" Value="{DynamicResource ControlStroke}"/>
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Connected}" Value="True"><Setter Property="Fill" Value="{DynamicResource Success}"/></DataTrigger>
+                          <DataTrigger Binding="{Binding State}" Value="连接中"><Setter Property="Fill" Value="{DynamicResource Accent}"/></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </Ellipse.Style>
+                  </Ellipse>
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Button x:Name="CopyDevice" HorizontalAlignment="Left" Margin="-5,1,0,0" FontSize="{DynamicResource UiCaptionSize}" MinHeight="25"
+                        Padding="5,3" Style="{DynamicResource AddressAction}" AutomationProperties.Name="{Binding Address, StringFormat='复制 IP {0}'}">
+                  <TextBlock Text="{Binding Address}" TextTrimming="CharacterEllipsis"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                </Button>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="NoDevices" Text="双击空白处或点「添加设备」。" TextWrapping="Wrap"
+                   Margin="4,6,5,0" Style="{DynamicResource SecondaryText}" IsHitTestVisible="False"/>
+      </Grid>
+      <Border x:Name="SystemMetrics" Grid.Row="2" Visibility="Collapsed" Margin="0,8,2,0" Padding="10,9"
+              Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1"
+              CornerRadius="11" AutomationProperties.Name="所选设备的系统信息">
+        <Border.Resources>
+          <Style x:Key="MetricLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource UiCaptionSize}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="Margin" Value="0,2,6,2"/>
+          </Style>
+          <Style x:Key="MetricValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource UiCaptionSize}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,2"/>
+          </Style>
+          <Style x:Key="ResourceMeter" TargetType="ProgressBar">
+            <Setter Property="Height" Value="5"/>
+            <Setter Property="Maximum" Value="100"/>
+            <Setter Property="Margin" Value="0,1,0,1"/>
+            <Setter Property="Background" Value="{DynamicResource Stroke}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                  <Grid>
+                    <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="2.5"/>
+                    <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="2.5"
+                            HorizontalAlignment="Left"/>
+                  </Grid>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+        </Border.Resources>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <DockPanel Grid.ColumnSpan="2" Margin="0,0,0,5">
+            <TextBlock DockPanel.Dock="Right" Text="{Binding State}" VerticalAlignment="Center" FontSize="{DynamicResource UiSmallTextSize}"
+                       Foreground="{DynamicResource Muted}" Margin="6,0,0,0"/>
+            <TextBlock DockPanel.Dock="Left" Text="系统信息" FontSize="{DynamicResource UiBodySize}" VerticalAlignment="Center" Margin="0,0,8,0"
+                       AutomationProperties.HeadingLevel="Level2"/>
+            <TextBlock x:Name="MetricsDeviceName" Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis"
+                       FontSize="{DynamicResource UiCaptionSize}" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
+          </DockPanel>
+          <TextBlock Grid.Row="1" Text="运行时间" Style="{StaticResource MetricLabel}" ToolTip="设备已运行的时间"/>
+          <TextBlock Grid.Row="1" Grid.Column="1" x:Name="UptimeValue" Text="—" Style="{StaticResource MetricValue}"/>
+          <TextBlock Grid.Row="2" Text="系统负载" Style="{StaticResource MetricLabel}" ToolTip="最近 1、5、15 分钟的系统平均负载"/>
+          <TextBlock Grid.Row="2" Grid.Column="1" x:Name="LoadValue" Text="—" Style="{StaticResource MetricValue}"/>
+          <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Margin="0,4,0,0">
+            <DockPanel>
+              <TextBlock x:Name="CpuValue" DockPanel.Dock="Right" Text="—" Style="{StaticResource MetricValue}"/>
+              <TextBlock Text="CPU" Style="{StaticResource MetricLabel}"/>
+            </DockPanel>
+            <ProgressBar x:Name="CpuMeter" Style="{StaticResource ResourceMeter}" AutomationProperties.Name="CPU 使用率"/>
+          </StackPanel>
+          <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Margin="0,4,0,0">
+            <DockPanel>
+              <TextBlock x:Name="MemoryValue" DockPanel.Dock="Right" Text="—" Style="{StaticResource MetricValue}"/>
+              <TextBlock Text="内存" Style="{StaticResource MetricLabel}"/>
+            </DockPanel>
+            <ProgressBar x:Name="MemoryMeter" Style="{StaticResource ResourceMeter}" AutomationProperties.Name="内存使用率"/>
+            <TextBlock x:Name="MemoryCapacity" Visibility="Collapsed" FontSize="{DynamicResource UiSmallTextSize}" Margin="0,2,0,0"
+                       TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+          </StackPanel>
+          <StackPanel Grid.Row="5" Grid.ColumnSpan="2" Margin="0,4,0,0">
+            <DockPanel>
+              <TextBlock x:Name="SwapValue" DockPanel.Dock="Right" Text="—" Style="{StaticResource MetricValue}"/>
+              <TextBlock Text="交换空间" Style="{StaticResource MetricLabel}"/>
+            </DockPanel>
+            <ProgressBar x:Name="SwapMeter" Style="{StaticResource ResourceMeter}" AutomationProperties.Name="交换空间使用率"/>
+            <TextBlock x:Name="SwapCapacity" Visibility="Collapsed" FontSize="{DynamicResource UiSmallTextSize}" Margin="0,2,0,0"
+                       TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <StackPanel Grid.Row="3" Margin="0,9,0,0">
+        <Button x:Name="AddDevice" Style="{DynamicResource CompactAction}" MinHeight="39" FontSize="{DynamicResource UiLabelSize}" FontWeight="SemiBold" AutomationProperties.Name="添加 SSH 设备">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="＋" FontSize="23" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,5,0"/>
+            <TextBlock Text="添加设备" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+          </StackPanel>
+        </Button>
+        <WrapPanel Margin="0,5,0,0">
+          <Button x:Name="EditDevice" Content="编辑设备" Style="{DynamicResource Quiet}" FontSize="{DynamicResource UiLabelSize}"/>
+          <Button x:Name="DeleteDevice" Content="移除" Style="{DynamicResource Quiet}" FontSize="{DynamicResource UiLabelSize}"/>
+        </WrapPanel>
+      </StackPanel>
+      <TextBlock x:Name="StoreStatus" Grid.Row="4" Visibility="Collapsed" TextWrapping="Wrap"
+                 Foreground="{DynamicResource Error}" FontSize="{DynamicResource UiCaptionSize}" Margin="2,5,0,0" AutomationProperties.LiveSetting="Polite"/>
+    </Grid>
+  </Border>
+  <Border Grid.Column="1" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,1,1" CornerRadius="0,15,15,0">
+    <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <Border BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,0,1" Padding="15,8">
+        <DockPanel>
+          <Button x:Name="Plugins" DockPanel.Dock="Right" Content="插件中心" Style="{DynamicResource Quiet}"
+                  Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="连接软路由后可安装 NaiLink"
+                  ToolTipService.ShowOnDisabled="True" />
+          <Border Style="{DynamicResource SegmentedGroup}" HorizontalAlignment="Left" AutomationProperties.Name="SSH 功能">
+            <StackPanel Orientation="Horizontal">
+              <RadioButton x:Name="TerminalTab" GroupName="SshWorkspaceTabs" Content="终端" IsChecked="True" MinWidth="70" Padding="12,5"/>
+              <RadioButton x:Name="FilesTab" GroupName="SshWorkspaceTabs" Content="文件" MinWidth="70" Padding="12,5"/>
+              <RadioButton x:Name="FavoritesTab" GroupName="SshWorkspaceTabs" Content="命令收藏" MinWidth="88" Padding="12,5"/>
+            </StackPanel>
+          </Border>
+        </DockPanel>
+      </Border>
+      <ContentControl x:Name="Pane" Grid.Row="1" Margin="16,11,16,12" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Focusable="False"/>
+      <StackPanel x:Name="Empty" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
+        <Border Width="58" Height="58" CornerRadius="15" Background="{DynamicResource Inset}" HorizontalAlignment="Center" Margin="0,0,0,13" IsHitTestVisible="False">
+          <Path Width="28" Height="24" Stretch="Uniform" Stroke="{DynamicResource Accent}" StrokeThickness="1.65"
+                StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                Data="M2,2 H20 Q22,2 22,4 V16 Q22,18 20,18 H2 Q0,18 0,16 V4 Q0,2 2,2 Z M4,7 L8,10 4,13 M11,13 H17"/>
+        </Border>
+        <TextBlock Text="选择一个设备，开始 SSH 会话。" Style="{DynamicResource SectionHeading}" TextAlignment="Center" TextWrapping="Wrap"/>
+      </StackPanel>
+    </Grid>
+  </Border>
+</Grid>

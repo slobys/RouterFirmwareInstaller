@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
+using System.Security;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -26,6 +27,15 @@ namespace RouterFirmwareInstaller
         internal bool HasPassword { get { return password.Length > 0; } }
         internal bool HasPppoe { get { return pppoeUser != null; } }
         internal string ManageUrl { get { return address.Length == 0 ? "" : "http://" + address + "/"; } }
+
+        internal SecureString SshPassword()
+        {
+            if (!HasPassword) return null;
+            var secret = new SecureString();
+            foreach (char character in password) secret.AppendChar(character);
+            secret.MakeReadOnly();
+            return secret;
+        }
 
         private FirstBootSettings(string address, string mask, uint dhcpStart, uint dhcpLimit, string password)
         {
@@ -164,6 +174,16 @@ namespace RouterFirmwareInstaller
                               "    uci -q revert network.wan\n" +
                               "    logger -t router-installer 'Could not save the PPPoE preset'\n" +
                               "    exit 1\nfi\n");
+
+                // Defaults run during boot. Reconcile netifd once it is available without cycling WAN.
+                script.Append("(\n" +
+                              "    ubus -t 45 wait_for network || exit 0\n" +
+                              "    [ \"$(uci -q get network.wan.proto)\" = pppoe ] || exit 0\n" +
+                              "    state=$(ubus -t 3 call network.interface.wan status 2>/dev/null) &&\n" +
+                              "        [ \"$(printf '%s' \"$state\" | jsonfilter -e '@.proto' -e '@.up')\" = \"pppoe\ntrue\" ] && exit 0\n" +
+                              "    ubus -t 5 call network reload && ubus -t 5 call network.interface.wan up ||\n" +
+                              "        logger -t router-installer 'Could not apply the PPPoE preset'\n" +
+                              ") </dev/null >/dev/null 2>&1 &\n");
             }
             script.Append("exit 0\n#\n"); // The remainder of the allocated block is a shell comment.
             return Encoding.UTF8.GetBytes(script.ToString());

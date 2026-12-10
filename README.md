@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="desktop/assets/router-firmware-logo.png" width="96" height="96" alt="软路由固件安装器的 R 形标志">
+  <img src="desktop/assets/router-firmware-logo.png" width="96" height="96" alt="路舟的 R 形标志">
 </p>
 
-# 软路由固件安装器
+# 路舟
 
-为软路由制作启动 U 盘或 TF 卡。按型号查找 OpenWrt、iStoreOS 和 ImmortalWrt 的官方固件，在同一个窗口下载、校验、写入和安全弹出。
+在 Windows 制作软路由启动 U 盘或 TF 卡，也能通过 SSH 管理软路由、NAS 和服务器。支持查找、下载和校验 OpenWrt、iStoreOS 和 ImmortalWrt 固件。
 
 ## 下载
 
@@ -12,14 +12,72 @@
 
 [下载 Windows 版](https://github.com/slobys/RouterFirmwareInstaller/releases/latest/download/RouterFirmwareInstaller.exe) · [发布说明与校验文件](https://github.com/slobys/RouterFirmwareInstaller/releases/latest)
 
-Windows 版 EXE 暂未签名。Windows 可能显示 SmartScreen 提示，部分电脑的安全策略可能阻止运行。可用发布页里的 `SHA256SUMS.txt` 核对下载文件。 [Microsoft SmartScreen 说明](https://learn.microsoft.com/zh-cn/windows/apps/package-and-deploy/smartscreen-reputation)
+路舟启动时会检查 GitHub 正式版，有更新时可点 **立即更新**。也可以在 **关于 → 检查更新** 手动查询。更新完成后会重新打开路舟。
+
+Windows 版 EXE 尚未签名。Windows 可能显示 SmartScreen 提示，部分电脑的安全策略可能阻止运行。可用发布页里的 `SHA256SUMS.txt` 核对下载文件。 [Microsoft SmartScreen 说明](https://learn.microsoft.com/zh-cn/windows/apps/package-and-deploy/smartscreen-reputation)
 
 ## 第一次怎么用
 
 1. **选设备和镜像。** 选择固件来源，再搜索具体型号。x86 还要确认 UEFI 或传统 BIOS。镜像列表会解释 SquashFS 和 ext4 的用途。
-2. **下载并校验。** 已有镜像时，可选择本地文件。支持的镜像还可以预设内网管理地址、后台密码和宽带拨号。
-3. **写入介质。** 插入 U 盘或 TF 卡，按名称和容量核对目标盘。确认后点 **开始写入**，再完成 Windows 管理员授权。**写入会清空所选介质。**
+2. **下载并校验。** 通过路舟下载且校验通过的镜像会保存在本机。也可以选择已有的本地文件。支持的镜像还可以预设内网管理地址、后台密码和宽带拨号。
+3. **写入介质。** 插入 U 盘或 TF 卡，按名称和容量核对目标盘。确认后点 **开始写入**，再完成 Windows 管理员授权。路舟会先清理所选介质的旧分区信息，再写入镜像并读回校验。**写入会清空所选介质。**
 4. **弹出并启动。** 看到 **写入完成** 后点 **安全弹出**。等界面提示可以拔出，再按该机型的安装说明启动。
+5. **通过 SSH 管理。** 预设了内网管理地址时，读回校验成功后，路舟会同步 SSH 设备并加密保存已填的后台密码。只预设了密码时，在写入完成页点 **启动后连接 SSH**，密码会带入设备表单，填入路由器的实际地址即可保存。软路由启动后，用网线把电脑接到 LAN 口再连接。默认账号为 root，端口为 22。
+
+在刷机页点 **已下载镜像**，可按来源、版本和型号查看、使用或删除下载记录。选择以前的版本时，路舟会定位到对应设备并校验本地文件。同一镜像再次使用时可以跳过下载。镜像保存在 `%LOCALAPPDATA%\RouterFirmwareInstaller\firmware`。
+
+### 离线安装 NaiLink
+
+用 root SSH 连接软路由，打开 **插件中心**，选择 **NaiLink** 再点 **开始安装**。路舟从电脑下载 NaiLink 0.6.92、内置 dae 和匹配的依赖，校验后通过 SSH 上传，软路由只需能通过局域网连接。电脑下载默认使用 Windows 的代理设置，也可填写代理客户端的本机 HTTP 端口。已校验下载可复用。
+
+OpenWrt 25.12.6 的 x86/64、rockchip/armv8 按固件构建和内核 ABI 匹配。iStoreOS 25.12.6 的 NanoPi R4S 可在内核 ABI 匹配、内核自带 BTF 和所需模块齐全时使用固件自带组件。x86/64 已通过路舟断网首装验收，iStoreOS R4S 的 `2026112721` 构建已通过实机检测和离线依赖预演，ARM64 的实际安装仍待验收。安装完成后点 **打开 LuCI**，进入「服务 → NaiLink」导入节点或订阅，再按需要启用服务。
+
+### 离线安装和卸载其他插件
+
+在 **插件中心** 可安装 PassWall、PassWall2、OpenClash 和 ShadowSocksR Plus+。路舟先检测固件和 APK 架构，通过电脑下载所选插件、核心和依赖。安装结束后从 LuCI 的 **服务** 菜单配置，代理默认关闭。需要切换到 `dnsmasq-full` 的官方固件会保留 DHCP 配置，DNS/DHCP 在安装时可能短暂重启。
+
+| APK 固件与目标 | 可安装插件 |
+| --- | --- |
+| 官方 OpenWrt 25.12.6 x86/64、rockchip/armv8 的收录构建 | PassWall、PassWall2、OpenClash、ShadowSocksR Plus+ |
+| 官方 ImmortalWrt 25.12.2 x86/64 的收录构建 | PassWall、PassWall2、OpenClash、ShadowSocksR Plus+ |
+| OpenWrt 25.12.6、iStoreOS 25.12.x 的 `x86_64`、`aarch64_generic`、`aarch64_cortex-a53`，设备已提供所需 DNS 和 nftables 内核模块 | PassWall、PassWall2、OpenClash、ShadowSocksR Plus+ |
+| OpenWrt 25.12.6 的 `arm_cortex-a7_neon-vfpv4`，设备已提供所需 DNS 和 nftables 内核模块 | PassWall、PassWall2 |
+
+ARM 组合已核对发布包和依赖，完整安装以客户端预检及设备实测为准。插件中心当前使用 APK，适用的组合由实际固件构建、软件包架构和依赖共同决定。
+
+选择已安装的插件后可以点 **卸载**。路舟先检查卸载会涉及哪些包，再将已有配置和数据归档到设备上的 `/root/luzhou-plugin-backups/`，卸载所选插件及其专用界面软件包。DNS、内核模块、Xray 和 Mihomo 等共享组件继续保留。既有配置会保存在归档中，APK 保护的配置文件也可能留在原路径。
+
+在左栏点 **添加设备** 或双击设备列表空白处，给软路由、NAS 或服务器取名。双击设备卡片可编辑，点卡片上的 **连接／断开** 管理连接，点 IP 可复制地址。不同设备可以同时连接。列表下方会显示所选设备的运行时间、负载和用量。CPU、内存和交换空间用进度条显示，内存与交换空间还会标出已用和剩余容量。默认使用登录密码，也可以展开 **私钥登录（备选）**。启用 **记住登录密码** 后，密码在认证成功时由当前 Windows 账户加密保存。
+
+**终端**在会话输出上方显示当前工作目录，可点 **复制路径**。远端有 Bash 时使用 Bash，其他设备使用系统的 `/bin/sh`。默认提示符可以显示用户名、远端主机名和当前目录，例如 `user@nas:~/backups$`。输出按窗口宽度自动折行，并跟随到最新一行。向上滚动可查看历史，回到底部后继续跟随。
+
+每次连接或重连时，会话输出会记录本次连接的地址、时间和结果，并显示服务器发送的欢迎信息和提示符。连接成功后，顶部提示收起以留出空间。服务器关闭或 SSH 心跳连续超时后，客户端会自动结束该会话，将设备按钮切回 **连接**。断开后的输出仍可查看，直到开始新一次连接。切换到其他设备时，后台会话也会继续检测连接。
+
+点击上方会话区即可直接输入，按 Enter 发送。下方命令编辑区的单行内容也可按 Enter 发送，空白时按 Enter 可接受远端程序的默认选项。Shift+Enter 换行，Ctrl+Enter 执行多行命令，Alt+↑/↓ 查找通过执行按钮或 Ctrl+Enter 运行的命令。两个区域都支持右键复制和粘贴。在会话输出选 **粘贴** 或按 Ctrl+V，会把文本放进下方命令编辑区，等待你执行。窗口尺寸、位置、终端分隔线和文件列表列宽会在下次打开时恢复。
+
+选中会话输出后，右键点 **保存选中内容并打开…**，选择文件名和位置，就能把选中的文字保存为 UTF-8 文本。客户端会使用 Windows 的 `.txt` 默认应用打开这个文件。如果默认应用是 VS Code，就会在 VS Code 中打开。
+
+**主题**在右上角「关于」旁边。菜单可预览六套配色。在 **字体设置** 中，**界面字号**适用于刷机页、设备列表、按钮和设置窗口，终端字体、终端字号和弹出菜单字号可以分别调整。保存后立即生效。在 **会话外观** 中可让输出背景跟随主题，也可选择深海蓝、石墨黑或本地图片，并单独设置文字颜色。深色会话默认使用柔和白。点 **柔和白** 会切换普通文字颜色，同时启用语法和终端高亮。客户端会记住这些设置。背景图片保存在原位置，移动或删除后会退回深海蓝。
+
+**命令收藏**支持添加、编辑命令，并按项目放入文件夹。在终端点 **快捷命令**，通过面板上方的文件夹标签切换分类。鼠标停在命令上可预览内容，点击即可将完整命令填入编辑区。顶部的 **SSH 连接** 和 **刷机** 可随时切换。
+
+换电脑时，在右上角点 **配置 → 导出配置…**，把 JSON 文件带到新电脑，再点 **配置 → 导入配置…**。备份包含主题、字体、终端外观、编辑器布局、SSH 设备和命令收藏。导入会应用备份里的界面设置，并保留目标电脑已有的设备和收藏。新电脑首次连接时，请重新输入 SSH 密码或选择私钥，使用自定义背景时请重新选择图片。
+
+只迁移命令时，在 **SSH 连接 → 命令收藏** 页点 **导出…** 或 **导入…**。导入会合并同名文件夹，重复的命令名称和内容只保留一份。命令按原文保存到备份文件。
+
+**文件**在打开时会尝试跟随当前 SSH 终端的目录。路径栏可复制当前目录，右键文件可复制所选文件的路径。点击表头可排序，再点一次切换方向。第一次点 **修改时间** 会把最近修改的项目排在前面。重新连接后恢复默认排序，文件夹排在文件前面。也可以双击进入目录，或在路径栏输入路径后按 Enter。用 Ctrl 或 Shift 多选后点 **下载所选**，也可批量上传文件、上传整个文件夹，或把本地文件和文件夹拖进列表。文件夹传输保留子目录和空目录。批量传输保留已有的同名文件，完成后会显示结果。
+
+在文件列表右键选择 **快速删除**，确认后客户端先把所选项目移到同一目录的暂存位置，再由远端统一清理。普通删除和快速删除都会显示设备、目录和所选项目，等你确认后再执行。
+
+双击 Markdown 默认打开排版预览，可切到 **源码** 编辑，切回 **预览** 可查看当前修改的效果。配置、脚本和其他文本文件直接进入编辑器。源码长行按窗口宽度自动折行，复制和保存使用文件实际的换行。编辑器会记住上次的窗口大小和最大化状态。用 **保存到远端** 或 **Ctrl+S** 写回原文件。客户端在保存前检查远端内容和文件状态，检测到变更时可先另存本地修改。编辑器支持最大 4 MiB 的文件，常见图片、PDF、办公文件和媒体可下载后用 Windows 默认应用打开。
+
+NAS 已显示在左侧但反复询问密码时，可点 **修改用户名**，使用 NAS 允许 SSH 登录的系统账号。部分 NAS 会限制 root 用密码登录。
+
+服务器重装后，登录密码有变化时，编辑设备输入新密码，再点 **连接**。路舟在每次新连接时接受服务器提供的公钥，断开后即丢弃。同一次连接的文件操作会校验这把公钥。请确认填写的是你要连接的地址。
+
+文件操作使用设备的 SSH Shell 和常见的 Linux 文件工具。
+
+客户端使用 Windows 的 OpenSSH 客户端，缺少时可通过 Windows 的 **可选功能** 添加。
 
 目录里能搜到的机型不一定支持客户端直接写入。界面只提供官方安装说明时，请按该机型的流程操作。首次启动设置支持部分 x86-64 和 NanoPi R4S 4GB、R5S、R6S 镜像，以客户端显示为准。
 
@@ -28,10 +86,19 @@ Windows 版 EXE 暂未签名。Windows 可能显示 SmartScreen 提示，部分�
 <details>
 <summary>从源码构建或运行网页面板</summary>
 
-在 Windows PowerShell 运行构建脚本，生成 `dist/RouterFirmwareInstaller.exe`。
+在 Windows PowerShell 运行构建脚本，生成 `dist/RouterFirmwareInstaller.exe` 和 `dist/SHA256SUMS.txt`。在线更新读取正式发布中同名的两个文件。首次构建会从 NuGet 下载 AvalonEdit 和 Markdown 预览组件并校验，组件随 EXE 打包。
 
 ```powershell
 .\build-windows.ps1
+```
+
+构建后可运行 Windows 窗口回归测试。
+
+```powershell
+powershell -NoProfile -STA -File .\tests\markdown-preview.ps1
+powershell -NoProfile -File .\tests\configuration-transfer.ps1
+powershell -NoProfile -STA -File .\tests\ssh-terminal-ui.ps1
+powershell -NoProfile -STA -File .\tests\firmware-typography.ps1
 ```
 
 在 Python 3.10 或以上版本运行本地网页面板，可选固件和识别已安装的系统。
